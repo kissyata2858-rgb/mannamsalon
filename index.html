@@ -5802,6 +5802,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
     try {
       status('동기화 중…', 'busy');
       const got = await pullDelta(false, first);
+      if (!first){ try { await initBases(); } catch(e){ console.warn('[cloud] 기준본 만들기 실패', e); throw e; } }
       if (first){ await pushAll(); st.firstDone = Date.now(); saveSt(); if (got){ status('처음 동기화 완료 · 새로고침해요', 'ok'); setTimeout(() => location.reload(), 700); return; } }
       ready = true; await pushAll(); listen(); status('동기화됨 ' + hhmm(), 'ok');
       signalReady(true);
@@ -5809,7 +5810,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
     } catch(e){ console.warn('[cloud]', e); status('동기화 오류 · ' + (e.message || e), 'err'); ready = true; listen();
       // 최신 데이터를 못 받았으면 진행일정은 잠근 채로 두고 15초마다 다시 받기
       signalReady(false, '서버에 연결하지 못해 최신 데이터를 받는 중이에요 · 인터넷 연결을 확인해 주세요');
-      const retry = () => pullDelta(false).then(() => { status('동기화됨 ' + hhmm(), 'ok'); signalReady(true); }).catch(() => setTimeout(retry, 15000));
+      const retry = () => pullDelta(false).then(() => initBases()).then(() => { status('동기화됨 ' + hhmm(), 'ok'); signalReady(true); }).catch(() => setTimeout(retry, 15000));
       setTimeout(retry, 15000); }
   }
 
@@ -5845,6 +5846,81 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
     m.updatedAt = Date.now();
     return { ev:m, added };
   }
+
+  /* ---------- ② 줄 단위 3-way 합치기 (노션처럼: 내가 바꾼 칸·줄만 서버 최신본 위에 얹음) ----------
+     기준본(base) = 이 기기가 마지막으로 서버와 맞춘 회차 내용. 내 변경 = 기준본 → 지금 내 내용, 남의 변경 = 기준본 → 서버 최신본
+     · 같은 줄의 다른 칸을 둘이 고쳐도 둘 다 살아남음 · 같은 칸이면 나중에 저장한 쪽
+     · 지운 줄은 기준본과 비교해 '삭제'로 판단 → 다른 기기 저장 때문에 다시 살아나지 않음
+     · 누가 최신인지는 기기 시계가 아니라 서버의 저장 시각(modified)으로 판단, 저장은 '내가 본 버전일 때만' 성공 (아니면 다시 합쳐서 저장) */
+  const BASE_KEY = '__cloud_base';
+  let bases = null;
+  async function loadBases(){ if (bases) return bases; try { bases = await kvGet(BASE_KEY); } catch(e){} if (!bases || typeof bases !== 'object' || !bases.ev) bases = { v:0, ev:{}, meta:null }; return bases; }
+  let baseT = null; function saveBases(){ clearTimeout(baseT); baseT = setTimeout(() => { kvPut(BASE_KEY, bases).catch(() => {}); }, 400); }
+  const J = (v) => JSON.stringify(v === undefined ? null : v);
+  const clone = (v) => v == null ? v : JSON.parse(JSON.stringify(v));
+  const evKey = (e) => { if (!e) return 'null'; const { updatedAt, ...rest } = e; return JSON.stringify(rest); };   // 저장 시각은 비교에서 뺌
+  const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  function merge3Obj(b, l, r, deep){
+    b = b || {}; l = l || {}; r = r || {}; const out = {};
+    new Set([...Object.keys(b), ...Object.keys(l), ...Object.keys(r)]).forEach(k => {
+      if (deep && isPlain(b[k]) && isPlain(l[k]) && isPlain(r[k])){ out[k] = merge3Obj(b[k], l[k], r[k], false); return; }
+      const v = J(l[k]) !== J(b[k]) ? l[k] : r[k]; if (v !== undefined) out[k] = clone(v); });
+    return out;
+  }
+  function secMap(ev){ const m = new Map(); ['rows', 'excl'].forEach(sec => ((ev && ev[sec]) || []).forEach((r, i) => { if (r && r.id) m.set(r.id, { sec, i, r }); })); return m; }
+  function mergeEv3(B, L, R){
+    if (!B) return mergeEv(R, L).ev;   // 기준본이 없으면 예전 방식(사람 줄 합치기)
+    const out = merge3Obj(B, L, R, false);
+    out.props = merge3Obj(B.props, L.props, R.props, false);
+    const mb = secMap(B), ml = secMap(L), mr = secMap(R), fin = new Map();
+    new Set([...mb.keys(), ...ml.keys(), ...mr.keys()]).forEach(id => {
+      const b = mb.get(id), l = ml.get(id), r = mr.get(id);
+      if (b && !l && !r) return;                                                                            // 둘 다 지움
+      if (b && !l){ if (J(r.r) === J(b.r) && r.sec === b.sec) return; fin.set(id, { sec:r.sec, r:clone(r.r) }); return; }   // 내가 지움 (남이 그 줄을 고쳤으면 남김)
+      if (b && !r){ if (J(l.r) === J(b.r) && l.sec === b.sec) return; fin.set(id, { sec:l.sec, r:clone(l.r) }); return; }   // 남이 지움 (내가 그 줄을 고쳤으면 남김)
+      if (!b && l && !r){ fin.set(id, { sec:l.sec, r:clone(l.r) }); return; }                              // 내가 추가
+      if (!b && !l && r){ fin.set(id, { sec:r.sec, r:clone(r.r) }); return; }                              // 남이 추가
+      if (!b){ fin.set(id, { sec:r.sec, r:clone(r.r) }); return; }
+      const row = merge3Obj(b.r, l.r, r.r, false); row.c = merge3Obj(b.r.c, l.r.c, r.r.c, false); row.id = id;   // 같은 줄: 칸 단위
+      fin.set(id, { sec: l.sec !== b.sec ? l.sec : r.sec, r:row });                                         // 구역 이동(본문↔데이터미포함)도 바꾼 쪽
+    });
+    const ids = (ev, sec) => J(((ev && ev[sec]) || []).map(x => x.id));
+    for (const sec of ['rows', 'excl']){
+      // 순서: 내가 순서를 바꿨고 서버는 그대로면 내 순서, 아니면 서버 순서를 뼈대로 두고 내가 넣은 줄을 그 앞 줄 뒤에 끼움
+      const skel = (ids(L, sec) !== ids(B, sec) && ids(R, sec) === ids(B, sec)) ? L : R, other = skel === L ? R : L;
+      const arr = [], placed = new Set();
+      (skel[sec] || []).forEach(x => { const f = fin.get(x.id); if (f && f.sec === sec && !placed.has(x.id)){ arr.push(f.r); placed.add(x.id); } });
+      const oa = other[sec] || [];
+      oa.forEach((x, i) => { const f = fin.get(x.id); if (!f || f.sec !== sec || placed.has(x.id)) return;
+        let at = 0; for (let k = i - 1; k >= 0; k--){ const j = arr.findIndex(y => y.id === oa[k].id); if (j >= 0){ at = j + 1; break; } }
+        arr.splice(at, 0, f.r); placed.add(x.id); });
+      fin.forEach((f, id) => { if (f.sec === sec && !placed.has(id)){ arr.push(f.r); placed.add(id); } });
+      out[sec] = arr;
+    }
+    out.id = L.id || R.id;
+    return out;
+  }
+  // 처음 한 번: 서버 전체를 받아 기준본을 만들고, 이 기기 데이터를 서버 최신본으로 맞춤 (시작 잠금 중이라 안전)
+  async function initBases(){
+    await loadBases(); if (bases.v === 2) return false;
+    status('최신 데이터 맞추는 중…', 'busy');
+    const all = await fetchAll('events', ''); const metaRows = await sb.from('kv').select('key,value,modified,deleted').eq('key', 'events_meta');
+    let db = await kvGet('db'); if (!db || !Array.isArray(db.events)) db = { events:[] };
+    const srv = new Map(); all.forEach(r => srv.set(r.id, r));
+    const ev = {}, out = [];
+    all.forEach(r => { if (!r.deleted && r.data){ const d = r.data; d.updatedAt = Date.now(); out.push(d); ev[r.id] = { m:r.modified, d:clone(d) }; } });
+    db.events.forEach(e => { if (!e.example && !srv.has(e.id)) out.push(e); });   // 서버에 아직 없는 이 기기의 새 일정은 남김(곧 올림)
+    db.events = out;
+    const mr = metaRows.data && metaRows.data[0];
+    let meta = null;
+    if (mr && !mr.deleted && mr.value){ try { const m = JSON.parse(mr.value); Object.keys(m).forEach(k => { if (k !== 'events') db[k] = m[k]; }); meta = { m:mr.modified, d:m }; st.meta = hash(mr.value); } catch(e){} }
+    db.savedBy = 'cloud'; db.savedAt = Date.now(); await kvPut('db', db);
+    bases = { v:2, ev, meta }; await kvPut(BASE_KEY, bases);
+    all.forEach(r => { st.ev[r.id] = Number(r.updated_at) || 0; }); saveSt();
+    try { bc && bc.postMessage({ type:'saved', by:'cloud', at:db.savedAt }); } catch(e){}
+    return true;
+  }
+  const metaOf = (db) => { const m = {}; Object.keys(db).forEach(k => { if (!['events', 'savedBy', 'savedAt'].includes(k)) m[k] = db[k]; }); return m; };
   let mergedN = 0;
   let pulling = null;
   function pullDelta(manual, first){ if (pulling) return pulling; pulling = (async () => {
@@ -5864,27 +5940,40 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   const bc = (() => { try { return new BroadcastChannel('ilsong_note_db'); } catch(e){ return null; } })();
   async function applyEvents(rows, metaRow){
     if (!rows.length && !metaRow) return 0;
+    await loadBases();
     let db = await kvGet('db'); if (!db || !Array.isArray(db.events)) db = { events:[] };
     db.events = db.events.filter(e => !e.example);
     const byId = new Map(db.events.map(e => [e.id, e])); let n = 0; const needPhotos = [];
+    const put = (id, ev) => { const loc = byId.get(id); if (loc){ db.events[db.events.indexOf(loc)] = ev; } else db.events.push(ev); byId.set(id, ev); };
     for (const r of rows){
-      const loc = byId.get(r.id), rt = Number(r.updated_at) || 0;
-      if (r.deleted){ if (loc && (loc.updatedAt || 0) <= rt){ db.events = db.events.filter(e => e.id !== r.id); byId.delete(r.id); n++; } delete st.ev[r.id]; continue; }
+      const loc = byId.get(r.id), b = bases.ev[r.id];
+      if (b && b.m === r.modified) continue;                                  // 이미 맞춘 버전 (내가 올린 것 포함)
+      if (r.deleted){
+        if (loc && (!b || evKey(loc) === evKey(b.d))){ db.events = db.events.filter(e => e.id !== r.id); byId.delete(r.id); n++; }   // 안 고쳤으면 같이 지움
+        else if (loc){ dirtyEv = true; mergedN++; }                          // 내가 고친 회차를 남이 지움 → 내 것을 다시 올림
+        delete bases.ev[r.id]; delete st.ev[r.id]; continue;
+      }
       if (!r.data) continue;
-      const base = st.ev[r.id] || 0;
-      if (loc && base > 0 && rt > base && (loc.updatedAt || 0) > base && rt !== (loc.updatedAt || 0)){
-        // 서버가 마지막으로 받은 뒤 바뀌었고, 내 기기에도 아직 안 올린 변경이 있음 → 덮어쓰지 않고 합침 (합친 결과는 곧 다시 올림)
-        const rd = r.data; rd.updatedAt = rt; const mg = mergeEv(rd, loc);
-        const i = db.events.indexOf(loc); db.events[i] = mg.ev; byId.set(r.id, mg.ev); n++; mergedN += 1; dirtyEv = true;
-        (mg.ev.photos || []).forEach(p => needPhotos.push(p));
-      } else if (!loc || rt > (loc.updatedAt || 0)){ const ev = r.data; ev.updatedAt = rt;
-        if (loc){ const i = db.events.indexOf(loc); db.events[i] = ev; } else db.events.push(ev); byId.set(r.id, ev); n++;
-        (ev.photos || []).forEach(p => needPhotos.push(p)); }
-      st.ev[r.id] = Math.max(base, rt);
+      const rd = r.data; let baseD;
+      if (!loc || !b || (loc.updatedAt === b.d.updatedAt) || evKey(loc) === evKey(b.d)){   // 내 변경 없음(또는 처음 보는 회차) → 서버 최신본으로
+        const ev = clone(rd); ev.updatedAt = Date.now(); put(r.id, ev); n++; baseD = clone(ev);
+      } else {                                                                    // 둘 다 바뀜 → 줄·칸 단위로 합침
+        const mg = mergeEv3(b.d, loc, rd); mg.updatedAt = Date.now(); put(r.id, mg); n++; baseD = clone(rd);
+        if (evKey(mg) !== evKey(rd)){ dirtyEv = true; mergedN++; }
+      }
+      bases.ev[r.id] = { m:r.modified, d:baseD };
+      st.ev[r.id] = Number(r.updated_at) || 0;
+      ((byId.get(r.id) || {}).photos || []).forEach(p => needPhotos.push(p));
     }
-    if (metaRow && !metaRow.deleted && metaRow.value && hash(metaRow.value) !== st.meta){
-      try { const m = JSON.parse(metaRow.value); Object.keys(m).forEach(k => { if (k !== 'events') db[k] = m[k]; }); st.meta = hash(metaRow.value); n++; } catch(e){}
+    if (metaRow && metaRow.value && (!bases.meta || bases.meta.m !== metaRow.modified)){
+      try { const rm = JSON.parse(metaRow.value), lm = metaOf(db);
+        const bm = bases.meta && bases.meta.d;
+        const mm = !bm || J(lm) === J(bm) ? rm : merge3Obj(bm, lm, rm, true);
+        Object.keys(mm).forEach(k => { if (k !== 'events') db[k] = mm[k]; });
+        if (bm && J(mm) !== J(rm)){ dirtyEv = true; mergedN++; }
+        bases.meta = { m:metaRow.modified, d:rm }; st.meta = hash(metaRow.value); n++; } catch(e){}
     }
+    saveBases();
     if (!n) return 0;
     // 사진은 일정보다 먼저 받아 둠 (화면에 바로 보이게)
     for (const id of needPhotos){ if (st.files[id] || await pHas(id)){ st.files[id] = 1; continue; }
@@ -5927,40 +6016,80 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   addEventListener('storage', e => { if (e.storageArea === localStorage && e.key && syncable(e.key)){ dirtyLs.add(e.key); schedule(); } });   // 진행일정·포스터 화면(iframe)에서 바뀐 값
   bc && bc.addEventListener('message', e => { const d = e.data || {}; if (d.type === 'saved' && d.by !== 'cloud'){ dirtyEv = true; schedule(1200); } });
   const rawPut = IDBObjectStore.prototype.put;
-  IDBObjectStore.prototype.put = function(v, k){ try { if (this.name === 'kv' && k !== 'db') { dirtyIdb = true; schedule(2500); } } catch(e){} return rawPut.apply(this, arguments); };
+  IDBObjectStore.prototype.put = function(v, k){ try { if (this.name === 'kv' && k !== 'db' && !String(k).startsWith('__')) { dirtyIdb = true; schedule(2500); } } catch(e){} return rawPut.apply(this, arguments); };
 
   async function upsert(table, rows){ for (let i = 0; i < rows.length; i += 40){ const { error } = await sb.from(table).upsert(rows.slice(i, i + 40)); if (error) throw error; } }
   function pushAll(){ if (pushing) return pushing.then(() => pushAll()); pushing = (async () => {
     if (!sb || !me) return;
     // 0) 올리기 전에 서버의 최신 데이터를 먼저 받음 (예전 데이터로 최신 데이터를 덮어쓰지 않게 · 바뀐 회차는 줄 단위로 합침)
     if (!pulling){ try { await pullDelta(false); } catch(e){} }
-    // 1) 일정 (회차별로 따로 저장 → 두 사람이 다른 회차를 고쳐도 서로 덮어쓰지 않음)
-    const db = await kvGet('db');
+    // 1) 일정: 바뀐 회차만, '내가 마지막으로 본 서버 버전'일 때만 저장 (그 사이 남이 저장했으면 줄 단위로 합쳐서 다시)
+    await loadBases();
+    let db = await kvGet('db');
     if (db && Array.isArray(db.events)){
-      const rows = [], ups = [];
-      const ids = new Set();
-      for (const ev of db.events){ if (ev.example) continue; ids.add(ev.id); const t = ev.updatedAt || 0;
-        if (t > (st.ev[ev.id] || 0) || !(ev.id in st.ev)){ rows.push({ id:ev.id, data:ev, updated_at:t || Date.now(), deleted:false }); ups.push(ev); } }
-      // 올릴 회차의 서버 시각 대조: 내가 마지막으로 받은 뒤 다른 기기가 올렸으면 서버 것과 합쳐서 올림
-      const upIds = rows.filter(r => !r.deleted).map(r => r.id); let fixedLocal = false;
-      for (let i = 0; i < upIds.length; i += 40){
-        const { data:srv, error:se } = await sb.from('events').select('id,updated_at,data,deleted').in('id', upIds.slice(i, i + 40));
-        if (se) throw se;
-        for (const sv of (srv || [])){
-          const sat = Number(sv.updated_at) || 0; if (sv.deleted || !sv.data || sat <= (st.ev[sv.id] || 0)) continue;
-          const row = rows.find(r => r.id === sv.id); const loc = db.events.find(e => e.id === sv.id); if (!row || !loc) continue;
-          const sd = sv.data; sd.updatedAt = sat; const mg = mergeEv(sd, loc);
-          db.events[db.events.indexOf(loc)] = mg.ev; row.data = mg.ev; row.updated_at = mg.ev.updatedAt; fixedLocal = true;
+      const ids = new Set(); let changedLocal = false, sent = 0;
+      const todo = [];
+      for (const ev of db.events){ if (ev.example) continue; ids.add(ev.id); const b = bases.ev[ev.id];
+        if (b && (ev.updatedAt === b.d.updatedAt || evKey(ev) === evKey(b.d))) continue; todo.push(ev.id); }
+      const dels = Object.keys(bases.ev).filter(id => !ids.has(id));
+      if (todo.length || dels.length) status('올리는 중… (' + (todo.length + dels.length) + ')', 'busy');
+      const fetchOne = async (id) => { const { data, error } = await sb.from('events').select('id,modified,data,deleted,updated_at').eq('id', id).maybeSingle(); if (error) throw error; return data; };
+      for (const id of todo){
+        let cur = db.events.find(e => e.id === id); if (!cur) continue;
+        for (let tries = 0; tries < 5; tries++){
+          const b = bases.ev[id];
+          if (!b){   // 기준본 없음: 새 일정이거나 처음 보는 일정
+            const sv = await fetchOne(id);
+            if (sv && !sv.deleted && sv.data){ bases.ev[id] = { m:sv.modified, d:clone(sv.data) }; cur = mergeEv(sv.data, cur).ev; changedLocal = true; continue; }
+            const { data, error } = await sb.from('events').upsert({ id, data:cur, updated_at:Date.now(), deleted:false }).select('id,modified'); if (error) throw error;
+            if (data && data[0]){ bases.ev[id] = { m:data[0].modified, d:clone(cur) }; st.ev[id] = Date.now(); sent++; }
+            break;
+          }
+          const { data, error } = await sb.from('events').update({ data:cur, updated_at:Date.now(), deleted:false }).eq('id', id).eq('modified', b.m).select('id,modified');
+          if (error) throw error;
+          if (data && data.length){ bases.ev[id] = { m:data[0].modified, d:clone(cur) }; st.ev[id] = Date.now(); sent++; break; }
+          // 그 사이 다른 기기가 저장함 → 서버 최신본을 받아 내 변경만 얹어서 다시 저장
+          const sv = await fetchOne(id);
+          if (!sv || sv.deleted || !sv.data){ delete bases.ev[id]; continue; }   // 남이 지웠는데 나는 고침 → 새로 올림
+          const mg = mergeEv3(b.d, cur, sv.data); mg.updatedAt = Date.now();
+          bases.ev[id] = { m:sv.modified, d:clone(sv.data) }; cur = mg; changedLocal = true;
+          if (evKey(mg) === evKey(sv.data)) break;                               // 합쳐 보니 서버와 같음 → 저장할 것 없음
+        }
+        const k = db.events.findIndex(e => e.id === id); if (k >= 0 && db.events[k] !== cur){ db.events[k] = cur; changedLocal = true; }
+        for (const pId of (cur.photos || [])){ if (st.files[pId]) continue; const bl = await pGet(pId); if (!bl) continue;
+          const { error } = await sb.storage.from('files').upload('p/' + encodeURIComponent(pId), bl, { upsert:true, contentType:bl.type || 'image/jpeg' }); if (!error) st.files[pId] = 1; }
+      }
+      for (const id of dels){   // 이 기기에서 지운 회차
+        for (let tries = 0; tries < 3; tries++){
+          const b = bases.ev[id]; if (!b) break;
+          const { data, error } = await sb.from('events').update({ data:null, updated_at:Date.now(), deleted:true }).eq('id', id).eq('modified', b.m).select('id,modified');
+          if (error) throw error;
+          if (data && data.length){ delete bases.ev[id]; delete st.ev[id]; sent++; break; }
+          const sv = await fetchOne(id);
+          if (!sv || sv.deleted){ delete bases.ev[id]; break; }
+          if (sv.data && evKey(sv.data) !== evKey(b.d)){ const ev = clone(sv.data); ev.updatedAt = Date.now(); db.events.push(ev); bases.ev[id] = { m:sv.modified, d:clone(sv.data) }; changedLocal = true; break; }   // 남이 그 사이 고침 → 지우지 않고 되살림
+          bases.ev[id] = { m:sv.modified, d:b.d };
         }
       }
-      if (fixedLocal){ db.savedBy = 'cloud'; db.savedAt = Date.now(); await kvPut('db', db); try { bc && bc.postMessage({ type:'saved', by:'cloud', at:db.savedAt }); } catch(e){} }
-      for (const id of Object.keys(st.ev)) if (!ids.has(id)) rows.push({ id, data:null, updated_at:Date.now(), deleted:true });
-      for (const ev of ups) for (const p of (ev.photos || [])){ if (st.files[p]) continue; const b = await pGet(p); if (!b) continue;
-        const { error } = await sb.storage.from('files').upload('p/' + encodeURIComponent(p), b, { upsert:true, contentType:b.type || 'image/jpeg' }); if (!error) st.files[p] = 1; }
-      if (rows.length){ status('올리는 중… (' + rows.length + ')', 'busy'); await upsert('events', rows); rows.forEach(r => { if (r.deleted) delete st.ev[r.id]; else st.ev[r.id] = r.updated_at; }); }
-      const meta = {}; Object.keys(db).forEach(k => { if (!['events', 'savedBy', 'savedAt'].includes(k)) meta[k] = db[k]; });
-      const mj = JSON.stringify(meta), mh = hash(mj);
-      if (mh !== st.meta){ await upsert('kv', [{ key:'events_meta', value:mj, deleted:false }]); st.meta = mh; }
+      // 일정 외 공통값(블랙리스트·연결 기록 등)도 같은 방식으로
+      const lm = metaOf(db);
+      if (!bases.meta || J(lm) !== J(bases.meta.d)){
+        for (let tries = 0; tries < 4; tries++){
+          const cur = metaOf(db), mj = JSON.stringify(cur);
+          let ok = false;
+          if (bases.meta){ const { data, error } = await sb.from('kv').update({ value:mj, deleted:false }).eq('key', 'events_meta').eq('modified', bases.meta.m).select('key,modified'); if (error) throw error;
+            if (data && data.length){ bases.meta = { m:data[0].modified, d:clone(cur) }; st.meta = hash(mj); ok = true; } }
+          else { const { data:ex } = await sb.from('kv').select('key,value,modified').eq('key', 'events_meta').maybeSingle();
+            if (!ex){ const { data, error } = await sb.from('kv').upsert({ key:'events_meta', value:mj, deleted:false }).select('key,modified'); if (error) throw error; bases.meta = { m:data[0].modified, d:clone(cur) }; ok = true; }
+            else { let rm = {}; try { rm = JSON.parse(ex.value || '{}'); } catch(e){} const mm = merge3Obj(rm, cur, rm, true); Object.keys(mm).forEach(k => { db[k] = mm[k]; }); bases.meta = { m:ex.modified, d:rm }; changedLocal = true; continue; } }
+          if (ok) break;
+          const { data:ex } = await sb.from('kv').select('key,value,modified').eq('key', 'events_meta').maybeSingle(); if (!ex) { bases.meta = null; continue; }
+          let rm = {}; try { rm = JSON.parse(ex.value || '{}'); } catch(e){}
+          const mm = merge3Obj(bases.meta.d, cur, rm, true); Object.keys(mm).forEach(k => { db[k] = mm[k]; }); bases.meta = { m:ex.modified, d:rm }; changedLocal = true;
+        }
+      }
+      saveBases();
+      if (changedLocal){ db.savedBy = 'cloud'; db.savedAt = Date.now(); await kvPut('db', db); try { bc && bc.postMessage({ type:'saved', by:'cloud', at:db.savedAt }); } catch(e){} }
       dirtyEv = false;
     }
     // 2) 브라우저 저장값 (설정·근무·주문 메모 등)
