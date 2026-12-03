@@ -118,8 +118,10 @@
         }
       }
     }
-    const evDel = Object.keys(bb.ev).filter(id => !seenEv.has(id));
-    const rowDel = Object.keys(bb.row).filter(id => !seenRow.has(id) && !evDel.includes(bb.row[id].ev));
+    let evDel = Object.keys(bb.ev).filter(id => !seenEv.has(id));
+    let rowDel = Object.keys(bb.row).filter(id => !seenRow.has(id) && !evDel.includes(bb.row[id].ev) && seenEv.has(bb.row[id].ev));
+    // 안전장치: 회차 삭제는 하나씩 하는 일 · 줄도 한 번에 많이 사라지면 이 기기 데이터가 덜 들어온 것 → 지우지 않고 서버에서 다시 맞춤
+    if (evDel.length > 3 || rowDel.length > 60){ console.warn('[blk] 한꺼번에 사라짐(회차 ' + evDel.length + ' · 줄 ' + rowDel.length + ') — 지우지 않고 다시 받아요'); evDel = []; rowDel = []; bb.v = 0; saveBB(); setTimeout(() => blkInit(true).catch(() => {}), 300); return; }
     const total = evUp.length + rowUp.length + evDel.length + rowDel.length;
     if (total) status('올리는 중… (' + total + '줄)', 'busy');
     let changedLocal = false;
