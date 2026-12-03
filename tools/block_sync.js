@@ -80,7 +80,7 @@
       bb.row[r.id] = { m:r.modified, ev:r.event_id, sec, pos:r.pos, d:clone(r.data) }; n++;
     }
     if (metaRow && metaRow.value && (!bb.meta || bb.meta.m !== metaRow.modified)){
-      try { const rm = JSON.parse(metaRow.value), lm = metaOf(db), bm = bb.meta && bb.meta.d;
+      try { const rm = JSON.parse(metaRow.value), bm = bb.meta && bb.meta.d, lm = metaOf(db, bm);
         const mm = !bm || J(lm) === J(bm) ? rm : merge3Obj(bm, lm, rm, true);
         Object.keys(mm).forEach(k => { if (k !== 'events') db[k] = mm[k]; }); if (bm && J(mm) !== J(rm)) dirtyEv = true;
         bb.meta = { m:metaRow.modified, d:rm }; n++; } catch(e){}
@@ -181,10 +181,10 @@
       ids.forEach(rid => delete bb.row[rid]);
     }
     // 공통값
-    const lm = metaOf(db);
+    const lm = metaOf(db, bb.meta && bb.meta.d);
     if (!bb.meta || J(lm) !== J(bb.meta.d)){
       for (let tries = 0; tries < 4; tries++){
-        const cur = metaOf(db), mj = JSON.stringify(cur);
+        const cur = metaOf(db, bb.meta && bb.meta.d), mj = JSON.stringify(cur);
         if (!bb.meta){ const { data:ex } = await sb.from('blk_kv').select('key,value,modified').eq('key', 'events_meta').maybeSingle();
           if (!ex){ const { data, error } = await sb.from('blk_kv').upsert({ key:'events_meta', value:mj, deleted:false }).select('key,modified'); if (error) throw error; bb.meta = { m:data[0].modified, d:clone(cur) }; break; }
           let rm = {}; try { rm = JSON.parse(ex.value || '{}'); } catch(e){} bb.meta = { m:ex.modified, d:rm }; continue; }
