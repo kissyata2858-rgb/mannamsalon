@@ -207,6 +207,39 @@ async function imwebShip(cfg: any, out: any) {
   out.imweb = { shipped: res, errors: errs };
 }
 
+
+/* ---------------- ③ 자사몰 입금대기(무통장·가상계좌) 찾기 ----------------
+   최근 4일 자사몰 주문 중 아임웹에서 아직 입금 전(PAY_WAIT·입금대기)인 주문번호를 auto_settings.imweb_unpaid 에 적어 둠
+   → 어드민이 그 주문을 '입금대기'로 보고 진행일정 명단에 넣지 않음(이미 들어간 줄은 데이터미포함으로) · 입금되면 다시 명단으로 */
+async function imwebUnpaid(out: any){
+  const n = new Date(Date.now() + 9 * 3600e3 - 4 * 864e5);
+  const from = `${String(n.getUTCFullYear()).slice(2)}${p2(n.getUTCMonth() + 1)}${p2(n.getUTCDate())}`;
+  const { data, error } = await sb.from('orders').select('id,stat').like('id', 'IMWEB-%').gte('time', from);
+  if (error) throw new Error('orders: ' + error.message);
+  const nos = [...new Set((data || []).filter((o: any) => !/취소/.test(o.stat || '')).map((o: any) => (String(o.id).match(/^IMWEB-(\d+)/) || [])[1]).filter(Boolean))] as string[];
+  const logs = await getLog('pay', nos);
+  const { data: cur } = await sb.from('auto_settings').select('value').eq('key', 'imweb_unpaid').maybeSingle();
+  const prev = new Set<string>(((cur && cur.value && cur.value.ids) || []).map(String));
+  const unpaid = new Set<string>(); let checked = 0;
+  for (const no of nos){
+    const l = logs.get(no);
+    if (l && l.ok) continue;                                   // 이미 입금 확인된 주문은 다시 묻지 않음
+    if (checked >= 15){ if (prev.has(no)) unpaid.add(no); continue; }
+    checked++;
+    try {
+      let prods: any[] = [];
+      for (const v of ['v2', 'v1']){ const j = await im('GET', `/shop/orders/${no}/prod-orders?order_version=${v}`); prods = prodList(j); if (prods.length) break; }
+      if (!prods.length){ if (prev.has(no)) unpaid.add(no); continue; }
+      const sts = prods.map(p => String(p.status || p.state || ''));
+      if (sts.some(x => WAIT_ST.test(x))) { unpaid.add(no); await writeLog({ kind:'pay', oid:no, ok:false, tries:((l && l.tries) || 0) + 1, msg:'입금대기' }); }
+      else await writeLog({ kind:'pay', oid:no, ok:true, tries:((l && l.tries) || 0) + 1, msg:'입금 확인 · ' + sts.join(',') });
+    } catch (e){ if (prev.has(no)) unpaid.add(no); }
+  }
+  const ids = [...unpaid].sort();
+  if (ids.join(',') !== [...prev].sort().join(',')) await sb.from('auto_settings').upsert({ key:'imweb_unpaid', value:{ ids, at:new Date().toISOString() }, updated_at:new Date().toISOString() }, { onConflict:'key' });
+  out.unpaid = { count: ids.length, checked };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const out: any = { ok: true, at: new Date().toISOString() };
@@ -214,6 +247,7 @@ Deno.serve(async (req) => {
     const s = await getSettings();
     try { await fripAuto(s.frip_auto || {}, out); } catch (e) { out.frip = { error: (e as Error).message }; }
     try { await imwebShip(s.imweb_ship || {}, out); } catch (e) { out.imweb = { error: (e as Error).message }; }
+    try { await imwebUnpaid(out); } catch (e) { out.unpaid = { error: (e as Error).message }; }
     await sb.from('auto_settings').upsert({ key: 'last_run', value: out, updated_at: new Date().toISOString() }, { onConflict: 'key' });
   } catch (e) { return json({ ok: false, error: (e as Error).message }, 500); }
   return json(out);
