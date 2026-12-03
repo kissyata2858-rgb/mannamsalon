@@ -5812,9 +5812,10 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
       const got = await pullDelta(false, first);
       try { await blkInit(); } catch(e){ console.warn('[blk] 기준본 만들기 실패', e); throw e; }
       if (first){ st.firstDone = Date.now(); saveSt(); }
-      ready = true; await pushAll(); listen(); status('동기화됨 ' + hhmm(), 'ok');
-      signalReady(true);
+      // 최신 데이터는 받았으니 바로 잠금 해제 · 이 기기에서 바뀐 것 올리기는 뒤에서 (조건부 저장이라 덮어쓰지 않음)
+      ready = true; listen(); signalReady(true);
       try { dispatchEvent(new Event('mannam-cloud-ready')); } catch(e){}
+      pushAll().then(() => status('동기화됨 ' + hhmm(), 'ok')).catch(e => console.warn('[cloud] 시작 후 올리기 실패', e));
     } catch(e){ console.warn('[cloud]', e); status('동기화 오류 · ' + (e.message || e), 'err'); ready = true; listen();
       // 최신 데이터를 못 받았으면 진행일정은 잠근 채로 두고 15초마다 다시 받기
       signalReady(false, '서버에 연결하지 못해 최신 데이터를 받는 중이에요 · 인터넷 연결을 확인해 주세요');
