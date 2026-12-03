@@ -5864,9 +5864,11 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   let bases = null;
   async function loadBases(){ if (bases) return bases; try { bases = await kvGet(BASE_KEY); } catch(e){} if (!bases || typeof bases !== 'object' || !bases.ev) bases = { v:0, ev:{}, meta:null }; return bases; }
   let baseT = null; function saveBases(){ clearTimeout(baseT); baseT = setTimeout(() => { kvPut(BASE_KEY, bases).catch(() => {}); }, 400); }
-  const J = (v) => JSON.stringify(v === undefined ? null : v);
+  // 비교용 JSON: 키 순서를 정렬해서 만듦 (서버 jsonb 는 키 순서를 바꿔 저장하므로, 순서만 다른 같은 내용을 '바뀜'으로 보지 않게)
+  const sortK = (v) => Array.isArray(v) ? v.map(sortK) : (v && typeof v === 'object') ? Object.keys(v).sort().reduce((o, k) => { o[k] = sortK(v[k]); return o; }, {}) : v;
+  const J = (v) => JSON.stringify(sortK(v === undefined ? null : v));
   const clone = (v) => v == null ? v : JSON.parse(JSON.stringify(v));
-  const evKey = (e) => { if (!e) return 'null'; const { updatedAt, ...rest } = e; return JSON.stringify(rest); };   // 저장 시각은 비교에서 뺌
+  const evKey = (e) => { if (!e) return 'null'; const { updatedAt, ...rest } = e; return J(rest); };   // 저장 시각은 비교에서 뺌
   const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
   function merge3Obj(b, l, r, deep){
     b = b || {}; l = l || {}; r = r || {}; const out = {};
@@ -5938,7 +5940,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   async function loadBB(){ if (bb) return bb; try { bb = await kvGet(BB_KEY); } catch(e){} if (!bb || !bb.row) bb = { v:0, ev:{}, row:{}, u:{}, meta:null }; return bb; }
   let bbT = null; function saveBB(){ clearTimeout(bbT); bbT = setTimeout(() => { kvPut(BB_KEY, bb).catch(() => {}); }, 300); }
   const evMeta = (ev) => { const m = {}; Object.keys(ev).forEach(k => { if (!['rows', 'excl', 'updatedAt'].includes(k)) m[k] = ev[k]; }); return m; };
-  const rowJ = (r) => JSON.stringify(r);
+  const rowJ = (r) => J(r);
   function mergeRow3(b, l, r){ const row = merge3Obj(b, l, r, false); row.c = merge3Obj(b && b.c, l && l.c, r && r.c, false); row.id = (l && l.id) || (r && r.id); return row; }
   // 서버 순서값(pos)으로 줄을 제자리에 끼워 넣기 (pos 를 아는 줄끼리 비교)
   function placeByPos(arr, row, pos){

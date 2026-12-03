@@ -7,7 +7,7 @@
   async function loadBB(){ if (bb) return bb; try { bb = await kvGet(BB_KEY); } catch(e){} if (!bb || !bb.row) bb = { v:0, ev:{}, row:{}, u:{}, meta:null }; return bb; }
   let bbT = null; function saveBB(){ clearTimeout(bbT); bbT = setTimeout(() => { kvPut(BB_KEY, bb).catch(() => {}); }, 300); }
   const evMeta = (ev) => { const m = {}; Object.keys(ev).forEach(k => { if (!['rows', 'excl', 'updatedAt'].includes(k)) m[k] = ev[k]; }); return m; };
-  const rowJ = (r) => JSON.stringify(r);
+  const rowJ = (r) => J(r);
   function mergeRow3(b, l, r){ const row = merge3Obj(b, l, r, false); row.c = merge3Obj(b && b.c, l && l.c, r && r.c, false); row.id = (l && l.id) || (r && r.id); return row; }
   // 서버 순서값(pos)으로 줄을 제자리에 끼워 넣기 (pos 를 아는 줄끼리 비교)
   function placeByPos(arr, row, pos){
