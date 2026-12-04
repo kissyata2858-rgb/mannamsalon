@@ -2384,7 +2384,9 @@ window.MannamCalendarMaker={refresh:()=>{renderStepper();fitPreviews();}};
   const FEE = { 프립:0.17799086757990867, 자사몰:0.02, 문토:0.20 };
   const net = (o) => amt(o) * (1 - (FEE[o.plat] != null ? FEE[o.plat] : 0));
   // 대시보드·리포트용: 문토 주문(플랫폼 칸 = 고유번호)을 플랫폼 '문토'로 바꿔 함께 계산
-  const muntoAsCh = (list) => list.concat((window.__muntoOrders || []).filter(o => !o.muntoWait).map(o => ({ ...o, plat:'문토' })));
+  // 문토 스태프(만남살롱·스태프·스탭·staff 이름)는 매출·참가 통계에서 뺌
+  const MUNTO_STAFF_RE = /만남\s*살롱|스태프|스탭|staff/i;
+  const muntoAsCh = (list) => list.concat((window.__muntoOrders || []).filter(o => !o.muntoWait && !MUNTO_STAFF_RE.test(String(o.nick || '') + ' ' + String(o.name || ''))).map(o => ({ ...o, plat:'문토' })));
   addEventListener('munto-orders', () => { try { homeSoon(); } catch(e){} try { if (!document.getElementById('view-report').hidden) renderReport(); } catch(e){} });
   const netNote = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = `실수령 예상 ${won(v)}`; };
   function setDelta(id, cur, prev, label){
