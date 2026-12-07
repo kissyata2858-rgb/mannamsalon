@@ -1147,8 +1147,13 @@ function buildDb(){
 function plan(db0j, db){
   const ops = { evNew:[], evUpd:[], evDel:[], rowNew:[], rowUpd:[], rowDel:[], meta:null };
   const seenEv = new Set(), seenRow = new Set();
+  const moved = new Set();   // 다른 회차로 옮겨 간 줄이 있으면 원래 회차도 다시 봄
+  for (const ev of db.events){ if (!ev || !ev.id) continue; const was = db0j.get(ev.id); if (was && was === JSON.stringify(ev)) continue;
+    for (const r of [...(ev.rows || []), ...(ev.excl || [])]){ const br = r && C.row.get(r.id); if (br && br.event_id !== ev.id) moved.add(br.event_id); } }
   for (const ev of db.events){
     if (!ev || !ev.id || ev.example) continue; seenEv.add(ev.id);
+    const was = db0j.get(ev.id);
+    if (was && !moved.has(ev.id) && was === JSON.stringify(ev)){ [...(ev.rows || []), ...(ev.excl || [])].forEach((r) => r && r.id && seenRow.add(r.id)); continue; }   // 안 바뀐 회차
     const old = C.ev.get(ev.id), m = evMeta(ev);
     if (!old) ops.evNew.push({ id:ev.id, data:m });
     else if (J(m) !== J(old.data)) ops.evUpd.push({ id:ev.id, data:m, m:old.modified });
@@ -1214,7 +1219,9 @@ async function runOnce(opts){
   const mu = await loadMunto(sb, M);
   const { data:two } = await sb.from("kv").select("value").eq("key", "ls:mannam_two_numbers_v1").maybeSingle();
   const store = { mannam_two_numbers_v1:two && two.value ? String(two.value) : null };
-  const db = buildDb(); const db0j = null;
+  const db = buildDb();
+  // 회차별 원래 상태(문자열) — 나중에 바뀐 회차만 골라 줄 단위로 비교 (서버 CPU 시간 절약)
+  const db0j = new Map(db.events.map((e) => [e.id, JSON.stringify(e)]));
   if (!db.events.length) throw new Error("진행일정 데이터가 비어 있어요 (멈춤)");
   const G = { localStorage:{ getItem:(k) => store[k] ?? null, setItem(){}, removeItem(){} }, document:{ createElement:() => ({}), body:{ appendChild(){} }, addEventListener(){} },
     setTimeout:() => 0, setInterval:() => 0, console, tzShift:0 };
