@@ -1244,7 +1244,7 @@ async function runOnce(opts){
   const guard = ops.rowDel.length > 15 || ops.evDel.length > 2 || ops.rowUpd.length > 300;
   let res = null;
   if (!opts.dry && n && !guard) res = await apply(sb, ops);
-  const out = { ok:true, dry:!!opts.dry, guard, changes:n, result:res, steps:log, ms:Date.now() - t0, coreMs, events:db.events.length, rows:C.row.size, orders:orders.length, munto:mu.members.length, plan:b };
+  const out = { ok:true, dry:!!opts.dry, guard, changes:n, result:res, steps:log, ms:Date.now() - t0, coreMs, events:db.events.length, rows:C.row.size, orders:orders.length, munto:mu.members.length, plan:b, ops:opts.dry ? { ...ops, rowUpd:ops.rowUpd.map((r) => ({ ...r, was:(() => { const x = C.row.get(r.id); return x && { event_id:x.event_id, sec:x.sec, pos:x.pos }; })() })) } : undefined };
   if (!opts.dry && (n || guard)){ const id = "sched:" + new Date().toISOString();
     const msg = (guard ? `너무 많이 바뀌어 저장하지 않음 (지움 ${ops.rowDel.length} · 옮김/고침 ${ops.rowUpd.length})` : `${n}건 · 저장 ${res ? res.saved : 0} · 충돌 ${res ? res.conflict : 0}${res && res.errors.length ? " · 오류 " + res.errors.slice(0, 2).join(" / ") : ""}`)
       + " | " + [...b.newRows.map((x) => "+" + x), ...b.updRows.map((x) => "~" + x), ...b.delRows.map((x) => "-" + x)].slice(0, 30).join(" | ");
