@@ -1047,10 +1047,12 @@ const evMeta = (ev) => { const m = {}; Object.keys(ev).forEach((k) => { if (!["r
 const metaOf = (db) => { const m = {}; Object.keys(db).forEach((k) => { if (!["events", "savedBy", "savedAt"].includes(k)) m[k] = db[k]; }); return m; };
 const clone = (v) => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
 
+const ORDER_COL = { frip_tickets:"tid", munto_members:"socialing_id", munto_pending:"socialing_id", blk_kv:"key", kv:"key" };
 async function fetchAll(sb, table, cols, q){
-  const out = [];
+  const out = [], oc = ORDER_COL[table] || "id";
   for (let f = 0; ; f += 1000){
-    let qq = sb.from(table).select(cols).order(table === TB.kv ? "key" : "id").range(f, f + 999);
+    let qq = sb.from(table).select(cols).order(oc).range(f, f + 999);
+    if (oc === "socialing_id") qq = qq.order("user_id");
     if (q) qq = q(qq);
     const { data, error } = await qq; if (error) throw new Error(`${table} 읽기 실패: ${error.message}`);
     out.push(...data); if (data.length < 1000) break;
