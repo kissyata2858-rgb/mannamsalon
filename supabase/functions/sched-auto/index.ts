@@ -1060,31 +1060,57 @@ async function fetchAll(sb, table, cols, q){
   return out;
 }
 
-// ---------- 데이터 읽기 (함수가 살아 있는 동안은 바뀐 것만 다시 읽음) ----------
-const C = { ev:new Map(), row:new Map(), evAt:"", rowAt:"", meta:null, orders:new Map(), ordAt:"" };
-const back = (s) => s ? new Date(new Date(s).getTime() - 10_000).toISOString() : "";
+// ---------- 데이터 읽기 ----------
+//  서버 CPU 한도(요청당 2초) 때문에 '지금 손볼 범위'만 읽음:
+//   · 진행일정: 오늘 기준 WIN_DAYS 일 전 이후 회차 (자동작업은 모두 오늘 이후 회차만 바꿈 · 지난 회차는 날짜변경 기록 확인용)
+//   · 주문: 최근 ORD_DAYS 일 주문 · 문토: 같은 범위의 소셜링
+//   · 문토 이름 채우기(같은 고유번호 → 이름)는 전체 회차에서 고유번호·이름 두 칸만 가볍게 읽음
+const WIN_DAYS = 45, ORD_DAYS = 150;
+const winFrom = () => new Date(Date.now() + KST - WIN_DAYS * 864e5).toISOString().slice(0, 10);
+const C = { ev:new Map(), row:new Map(), meta:null, orders:new Map(), from:"" };
+async function rowsOf(sb, table, ids){
+  const out = [];
+  for (let i = 0; i < ids.length; i += 100){ const part = ids.slice(i, i + 100);
+    out.push(...await fetchAll(sb, table, "id,event_id,sec,pos,data,deleted,modified", (q) => q.eq("deleted", false).in("event_id", part))); }
+  return out;
+}
 async function loadBlocks(sb){
-  const evs = await fetchAll(sb, TB.ev, "id,data,deleted,modified", C.evAt ? (q) => q.gt("modified", back(C.evAt)) : (q) => q.eq("deleted", false));
-  evs.forEach((r) => { if (r.deleted) C.ev.delete(r.id); else C.ev.set(r.id, r); if (r.modified > C.evAt) C.evAt = r.modified; });
-  const rows = await fetchAll(sb, TB.row, "id,event_id,sec,pos,data,deleted,modified", C.rowAt ? (q) => q.gt("modified", back(C.rowAt)) : (q) => q.eq("deleted", false));
-  rows.forEach((r) => { if (r.deleted) C.row.delete(r.id); else C.row.set(r.id, r); if (r.modified > C.rowAt) C.rowAt = r.modified; });
+  C.ev.clear(); C.row.clear(); C.from = winFrom();
+  const evs = await fetchAll(sb, TB.ev, "id,data,deleted,modified", (q) => q.eq("deleted", false).gte("data->props->>date", C.from));
+  evs.forEach((r) => C.ev.set(r.id, r));
+  (await rowsOf(sb, TB.row, [...C.ev.keys()])).forEach((r) => C.row.set(r.id, r));
   const { data:km, error } = await sb.from(TB.kv).select("key,value,modified").eq("key", "events_meta").maybeSingle();
   if (error) throw new Error("메타 읽기 실패: " + error.message);
   C.meta = km || null;
 }
 // 시험용: 지금 운영 중인 회차 단위 표(events·kv)를 블록 모양으로 읽음 (저장하지 않는 비교 시험에만 씀)
 async function loadProdAsBlocks(sb){
-  C.ev.clear(); C.row.clear(); C.evAt = C.rowAt = "";
-  const evs = await fetchAll(sb, "events", "id,data,deleted,modified", (q) => q.eq("deleted", false));
+  C.ev.clear(); C.row.clear(); C.from = winFrom();
+  const evs = await fetchAll(sb, "events", "id,data,deleted,modified", (q) => q.eq("deleted", false).gte("data->props->>date", C.from));
   evs.forEach((e) => { if (!e.data) return; const d = e.data;
     C.ev.set(e.id, { id:e.id, data:evMeta(d), modified:e.modified });
     ["rows", "excl"].forEach((sec) => (d[sec] || []).forEach((r, i) => { if (r && r.id && !C.row.has(r.id)) C.row.set(r.id, { id:r.id, event_id:e.id, sec, pos:i * 1024, data:r, modified:e.modified }); })); });
   const { data:km } = await sb.from("kv").select("key,value,modified").eq("key", "events_meta").maybeSingle();
   C.meta = km || null;
 }
+// 문토 고유번호 → 진행일정에 적힌 이름 (전체 회차 · 가장 최근 회차의 이름) — 어드민 readNames 와 같음
+async function loadNames(sb, prod){
+  const out = new Map(), byUid = new Map();
+  const add = (pl, nm, d) => { pl = String(pl || "").trim(); nm = String(nm || "").trim(); if (!/^\d{5,}$/.test(pl) || !nm) return; (byUid.get(pl) || byUid.set(pl, []).get(pl)).push({ nm, d }); };
+  if (prod) return null;   // 운영 비교 시험에서는 읽어 둔 회차로만 (아래 namesByUid)
+  const evs = await fetchAll(sb, TB.ev, "id,date:data->props->>date", (q) => q.eq("deleted", false));
+  const dOf = new Map(evs.map((e) => [e.id, String(e.date || "")]));
+  const rows = await fetchAll(sb, TB.row, "event_id,plat:data->c->>plat,name:data->c->>name", (q) => q.eq("deleted", false).filter("data->c->>plat", "match", "^[0-9]{5,}$"));
+  rows.forEach((r) => { if (dOf.has(r.event_id)) add(r.plat, r.name, dOf.get(r.event_id)); });
+  byUid.forEach((l, uid) => { l.sort((a, b) => b.d.localeCompare(a.d)); out.set(uid, l[0].nm); });
+  return out;
+}
 async function loadOrders(sb){
-  const rows = await fetchAll(sb, "orders", "id,time,plat,gender,age,nick,name,job,stat,phone,black,height,event,product,amount,memo,modified", C.ordAt ? (q) => q.gt("modified", back(C.ordAt)) : null);
-  rows.forEach((o) => { C.orders.set(o.id, o); if (o.modified > C.ordAt) C.ordAt = o.modified; });
+  const from = new Date(Date.now() + KST - ORD_DAYS * 864e5).toISOString();
+  const yymmdd = from.slice(2, 4) + from.slice(5, 7) + from.slice(8, 10);   // 주문시간은 'YYMMDDhhmm'
+  C.orders.clear();
+  const rows = await fetchAll(sb, "orders", "id,time,plat,gender,age,nick,name,job,stat,phone,black,height,event,product,amount,memo,modified", (q) => q.gte("time", yymmdd));
+  rows.forEach((o) => C.orders.set(o.id, o));
   const toOrder = (o) => ({ id:o.id, time:o.time || "", plat:o.plat || "", gender:o.gender || "", age:o.age || "", nick:o.nick || "", name:o.name || "", job:o.job || "", stat:o.stat || "",
     phone:o.phone || "", black:o.black || "NO", height:o.height || "", event:o.event || "", product:o.product || "", amount:o.amount || "", memo:o.memo || "" });
   // 자사몰 입금대기(무통장·가상계좌 입금 전): auto-jobs 가 찾아 둔 주문번호 → '입금대기'
@@ -1103,9 +1129,10 @@ async function loadBooked(sb){
 }
 async function loadMunto(sb, M){
   const socs = await fetchAll(sb, "munto_socialings", "id,title,status,event_at,finish_at,location,price,members_done");
-  const sm = new Map(socs.map((s) => [String(s.id), s]));
+  const dayOf = (s) => new Date(new Date(s.event_at).getTime() + KST).toISOString().slice(0, 10);
+  const sm = new Map(socs.filter((s) => dayOf(s) >= C.from).map((s) => [String(s.id), s]));   // 진행일정을 읽은 범위의 소셜링만
   // 진행일정 자동 정리 대상(MUNTO_FROM 이후) 소셜링의 멤버·대기자만 읽음
-  const ids = socs.filter((s) => { const d = new Date(new Date(s.event_at).getTime() + KST).toISOString().slice(0, 10); return d >= M.MUNTO_FROM && !/CANCEL/.test(String(s.status || "")); }).map((s) => s.id);
+  const ids = socs.filter((s) => { const d = new Date(new Date(s.event_at).getTime() + KST).toISOString().slice(0, 10); return d >= M.MUNTO_FROM && d >= C.from && !/CANCEL/.test(String(s.status || "")); }).map((s) => s.id);
   const mem = [], pend = [];
   for (let i = 0; i < ids.length; i += 50){
     const part = ids.slice(i, i + 50);
@@ -1212,7 +1239,9 @@ const brief = (ops, db) => {
 let busy = false;
 async function runOnce(opts){
   const t0 = Date.now(), sb = createClient(URL_, KEY_, { auth:{ persistSession:false } });
-  const [ , orders, booked] = await Promise.all([opts.prod ? loadProdAsBlocks(sb) : loadBlocks(sb), loadOrders(sb), loadBooked(sb)]);
+  await (opts.prod ? loadProdAsBlocks(sb) : loadBlocks(sb));
+  const [orders, booked, names] = await Promise.all([loadOrders(sb), loadBooked(sb), loadNames(sb, opts.prod)]);
+  const tl = Date.now();
   const M = makeMunto();
   const mu = await loadMunto(sb, M);
   const { data:two } = await sb.from("kv").select("value").eq("key", "ls:mannam_two_numbers_v1").maybeSingle();
@@ -1230,7 +1259,7 @@ async function runOnce(opts){
   await step("중복 회차 정리", () => { core.fixMallEvents(); return core.fixAutoDups(); });
   await step("같은 주문 중복 줄", () => core.autoRun(core.fixOrdDups));
   await step("주문 자동반영", () => core.syncConfirmed(orders, true));
-  M.set(mu.sm, mu.members, mu.pending, namesByUid(db));
+  M.set(mu.sm, mu.members, mu.pending, names || namesByUid(db));
   await step("문토 반영", () => core.muntoSync(M.payload()));
   if (db.muntoDedupV !== 1) await step("문토 같은 번호 정리", () => core.muntoUidDedupe());
   await step("당일 인원체크", () => core.dayHeadCheck());
@@ -1242,7 +1271,7 @@ async function runOnce(opts){
   const guard = ops.rowDel.length > 15 || ops.evDel.length > 2 || ops.rowUpd.length > 300;
   let res = null;
   if (!opts.dry && n && !guard) res = await apply(sb, ops);
-  const out = { ok:true, dry:!!opts.dry, guard, changes:n, result:res, steps:log, ms:Date.now() - t0, coreMs, events:db.events.length, rows:C.row.size, orders:orders.length, munto:mu.members.length, plan:b, ops:opts.dry ? { ...ops, rowUpd:ops.rowUpd.map((r) => ({ ...r, was:(() => { const x = C.row.get(r.id); return x && { event_id:x.event_id, sec:x.sec, pos:x.pos }; })() })) } : undefined };
+  const out = { ok:true, dry:!!opts.dry, guard, changes:n, result:res, steps:log, ms:Date.now() - t0, loadMs:tl - t0, coreMs, from:C.from, events:db.events.length, rows:C.row.size, orders:orders.length, munto:mu.members.length, plan:b, ops:opts.dry ? { ...ops, rowUpd:ops.rowUpd.map((r) => ({ ...r, was:(() => { const x = C.row.get(r.id); return x && { event_id:x.event_id, sec:x.sec, pos:x.pos }; })() })) } : undefined };
   if (!opts.dry && (n || guard)){ const id = "sched:" + new Date().toISOString();
     const msg = (guard ? `너무 많이 바뀌어 저장하지 않음 (지움 ${ops.rowDel.length} · 옮김/고침 ${ops.rowUpd.length})` : `${n}건 · 저장 ${res ? res.saved : 0} · 충돌 ${res ? res.conflict : 0}${res && res.errors.length ? " · 오류 " + res.errors.slice(0, 2).join(" / ") : ""}`)
       + " | " + [...b.newRows.map((x) => "+" + x), ...b.updRows.map((x) => "~" + x), ...b.delRows.map((x) => "-" + x)].slice(0, 30).join(" | ");
