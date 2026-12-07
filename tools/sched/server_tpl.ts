@@ -46,6 +46,16 @@ async function loadBlocks(sb){
   if (error) throw new Error("메타 읽기 실패: " + error.message);
   C.meta = km || null;
 }
+// 시험용: 지금 운영 중인 회차 단위 표(events·kv)를 블록 모양으로 읽음 (저장하지 않는 비교 시험에만 씀)
+async function loadProdAsBlocks(sb){
+  C.ev.clear(); C.row.clear(); C.evAt = C.rowAt = "";
+  const evs = await fetchAll(sb, "events", "id,data,deleted,modified", (q) => q.eq("deleted", false));
+  evs.forEach((e) => { if (!e.data) return; const d = e.data;
+    C.ev.set(e.id, { id:e.id, data:evMeta(d), modified:e.modified });
+    ["rows", "excl"].forEach((sec) => (d[sec] || []).forEach((r, i) => { if (r && r.id && !C.row.has(r.id)) C.row.set(r.id, { id:r.id, event_id:e.id, sec, pos:i * 1024, data:r, modified:e.modified }); })); });
+  const { data:km } = await sb.from("kv").select("key,value,modified").eq("key", "events_meta").maybeSingle();
+  C.meta = km || null;
+}
 async function loadOrders(sb){
   const rows = await fetchAll(sb, "orders", "id,time,plat,gender,age,nick,name,job,stat,phone,black,height,event,product,amount,memo,modified", C.ordAt ? (q) => q.gt("modified", back(C.ordAt)) : null);
   rows.forEach((o) => { C.orders.set(o.id, o); if (o.modified > C.ordAt) C.ordAt = o.modified; });
@@ -171,7 +181,7 @@ const brief = (ops, db) => {
 let busy = false;
 async function runOnce(opts){
   const t0 = Date.now(), sb = createClient(URL_, KEY_, { auth:{ persistSession:false } });
-  const [ , orders, booked] = await Promise.all([loadBlocks(sb), loadOrders(sb), loadBooked(sb)]);
+  const [ , orders, booked] = await Promise.all([opts.prod ? loadProdAsBlocks(sb) : loadBlocks(sb), loadOrders(sb), loadBooked(sb)]);
   const M = makeMunto();
   const mu = await loadMunto(sb, M);
   const { data:two } = await sb.from("kv").select("value").eq("key", "ls:mannam_two_numbers_v1").maybeSingle();
@@ -182,7 +192,7 @@ async function runOnce(opts){
     setTimeout:() => 0, setInterval:() => 0, console, tzShift:KST };
   G.window = G; G.parent = G; G.window.postMessage = () => {}; G.window.addEventListener = () => {};
   const core = makeCore(G); core.setDb(db); core.setBooked(booked);
-  const log = [];
+  const log = [], tc = Date.now();
   const step = async (name, fn) => { try { const r = await fn(); log.push(`${name}: ${typeof r === "number" ? r : r ? "ok" : "-"}`); } catch (e){ log.push(`${name} 오류: ${e && e.message || e}`); } };
   await step("중복 회차 정리", () => { core.fixMallEvents(); return core.fixAutoDups(); });
   await step("같은 주문 중복 줄", () => core.autoRun(core.fixOrdDups));
@@ -191,6 +201,7 @@ async function runOnce(opts){
   await step("문토 반영", () => core.muntoSync(M.payload()));
   if (db.muntoDedupV !== 1) await step("문토 같은 번호 정리", () => core.muntoUidDedupe());
   await step("당일 인원체크", () => core.dayHeadCheck());
+  const coreMs = Date.now() - tc;
   const ops = plan(db0j, core.db);
   const b = brief(ops, core.db);
   const n = ops.evNew.length + ops.evUpd.length + ops.evDel.length + ops.rowNew.length + ops.rowUpd.length + ops.rowDel.length + (ops.meta ? 1 : 0);
@@ -198,7 +209,7 @@ async function runOnce(opts){
   const guard = ops.rowDel.length > 15 || ops.evDel.length > 2 || ops.rowUpd.length > 300;
   let res = null;
   if (!opts.dry && n && !guard) res = await apply(sb, ops);
-  const out = { ok:true, dry:!!opts.dry, guard, changes:n, result:res, steps:log, ms:Date.now() - t0, events:db.events.length, rows:C.row.size, orders:orders.length, munto:mu.members.length, plan:b };
+  const out = { ok:true, dry:!!opts.dry, guard, changes:n, result:res, steps:log, ms:Date.now() - t0, coreMs, events:db.events.length, rows:C.row.size, orders:orders.length, munto:mu.members.length, plan:b };
   if (!opts.dry && (n || guard)){ const id = "sched:" + new Date().toISOString();
     const msg = (guard ? `너무 많이 바뀌어 저장하지 않음 (지움 ${ops.rowDel.length} · 옮김/고침 ${ops.rowUpd.length})` : `${n}건 · 저장 ${res ? res.saved : 0} · 충돌 ${res ? res.conflict : 0}${res && res.errors.length ? " · 오류 " + res.errors.slice(0, 2).join(" / ") : ""}`)
       + " | " + [...b.newRows.map((x) => "+" + x), ...b.updRows.map((x) => "~" + x), ...b.delRows.map((x) => "-" + x)].slice(0, 30).join(" | ");
