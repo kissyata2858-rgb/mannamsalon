@@ -2352,7 +2352,17 @@ window.MannamCalendarMaker={refresh:()=>{renderStepper();fitPreviews();}};
   const unpaidSet = () => { try { return new Set(((typeof autoCfg !== 'undefined' && autoCfg && autoCfg.imweb_unpaid && autoCfg.imweb_unpaid.ids) || []).map(String)); } catch(e){ return new Set(); } };
   const isUnpaid = (o, set) => { const m = String(o.id || '').match(/^IMWEB-(\d+)/); return !!(m && (set || unpaidSet()).has(m[1])); };
   window.__isUnpaid = (o) => isUnpaid(o);
-  const ordersForSched = () => { const set = unpaidSet(); return orders.map(o => (isUnpaid(o, set) && !/취소/.test(o.stat || '')) ? { ...o, stat:'입금대기' } : { ...o }); };
+  // 진행일정 자동반영에는 '아직 끝나지 않은 회차'(어제 이후 날짜)의 주문만 보냄 → 끝난 회차는 실시간으로 다시 맞출 필요가 없음
+  //  (예전엔 지금까지의 주문 3만여 건을 다 보내서 받을 때마다 진행일정이 4~5초 멈췄음)
+  //  · 회차 날짜는 주문의 확정일(booked) → 옵션(event) → 상품명에서 '월/일'을 찾고, 연도는 주문 시각 기준(주문 월보다 많이 앞이면 다음 해)
+  //  · 날짜를 못 찾는 주문은 최근 60일 주문만
+  const ordEvDate = (o) => { const m = String(o.booked || o.event || o.product || '').match(/(\d{1,2})\s*\/\s*(\d{1,2})/); const tm = String(o.time || '');
+    if (!m || tm.length < 6) return null; const oy = 2000 + +tm.slice(0, 2), om = +tm.slice(2, 4), mo = +m[1], dd = +m[2]; if (!(mo >= 1 && mo <= 12 && dd >= 1 && dd <= 31)) return null;
+    return new Date(mo < om - 6 ? oy + 1 : mo > om + 6 ? oy - 1 : oy, mo - 1, dd); };
+  const ordersForSched = () => { const set = unpaidSet(), now = new Date(), since = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1), d60 = new Date(now - 60 * 864e5);
+    const f60 = String(d60.getFullYear()).slice(2) + String(d60.getMonth() + 1).padStart(2, '0') + String(d60.getDate()).padStart(2, '0');
+    return orders.filter(o => { const d = ordEvDate(o); return d ? d >= since : String(o.time || '') >= f60; })
+      .map(o => (isUnpaid(o, set) && !/취소/.test(o.stat || '')) ? { ...o, stat:'입금대기' } : { ...o }); };
   function pushOrders(){ clearTimeout(pushT); pushT = setTimeout(() => {
     const w = document.getElementById('frame-events').contentWindow; if (!schedReady || !w) return;
     const go = () => w.postMessage({ type:'orders', orders: ordersForSched() }, '*');
@@ -6410,10 +6420,11 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   }
   let pastSent = false;
   const cloudOk = () => { const C = window.__cloud; return !C || !C.ready || C.ready(); };
-  let waitT = null; const later = () => { clearTimeout(waitT); waitT = setTimeout(() => { sendToEvents(); sendPast(); }, 3000); };
+  // 동기화가 끝나면 다시 시도 (진행일정·지난 기록을 따로 · 예전엔 서로가 서로를 3초마다 다시 부르는 반복이 생겨 문토 정보를 끝없이 다시 보냈음)
+  let waitT = null, waitP = null; const later = () => { clearTimeout(waitT); waitT = setTimeout(sendToEvents, 3000); }; const laterPast = () => { clearTimeout(waitP); waitP = setTimeout(() => sendPast(), 3000); };
   function sendPast(force){ const f = document.getElementById('frame-events'), w = f && f.contentWindow; if (!ready || !w || !loadedOnce || !socMap.size) return false;
-    if (!cloudOk()){ later(); return false; }
-    if (!force){ if (pastSent || !pastReady().ok) return false; } pastSent = true; w.postMessage(pastPayload(force), '*'); return true; }
+    if (!force){ if (pastSent || !pastReady().ok) return false; }
+    if (!cloudOk()){ laterPast(); return false; } pastSent = true; w.postMessage(pastPayload(force), '*'); return true; }
   // 진행일정에서 저장하면 이름을 다시 읽어 주문관리에 반영
   try { const bc = new BroadcastChannel('ilsong_note_db'); let nt = null; bc.onmessage = (e) => { if ((e.data || {}).type !== 'saved' || !socMap.size) return; clearTimeout(nt); nt = setTimeout(() => readNames().then(ch => { if (ch) build(); }), 4000); }; } catch(e){}
   let ready = false;
