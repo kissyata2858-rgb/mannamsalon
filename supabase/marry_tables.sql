@@ -29,6 +29,7 @@ create table if not exists public.mr_members (
   msgs jsonb not null default '[]'::jsonb,  -- 알림톡 기록
   withdrawn_at timestamptz,
   purge_at timestamptz,
+  files_purged_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -76,3 +77,20 @@ drop policy if exists "mr-files admin read" on storage.objects;
 create policy "mr-files admin read" on storage.objects for select to authenticated using (bucket_id = 'mr-files');
 drop policy if exists "mr-files admin delete" on storage.objects;
 create policy "mr-files admin delete" on storage.objects for delete to authenticated using (bucket_id = 'mr-files');
+
+alter table public.mr_members add column if not exists files_purged_at timestamptz;
+
+-- 4) 자동 삭제 (매시간 정각 5분)
+--   · 환불(주문 취소) · 탈퇴 · 회차가 지났는데 승인 안 된 사람 → 정보 · 파일 모두 삭제
+--   · 승인(서류 모두 통과)된 날부터 6개월(183일)이 지나면 → 서류 · 사진 파일 삭제
+--   <MARRY_CRON_KEY> 자리에 Supabase Secrets 의 MARRY_CRON_KEY 와 같은 값을 넣고 실행하세요.
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+do $$ begin perform cron.unschedule('marry-purge'); exception when others then null; end $$;
+select cron.schedule('marry-purge', '5 * * * *', $cron$
+  select net.http_post(
+    url := 'https://jhgtzkckrejluxfpausw.supabase.co/functions/v1/marry',
+    headers := '{"Content-Type":"application/json"}'::jsonb,
+    body := '{"action":"purge","key":"<MARRY_CRON_KEY>"}'::jsonb
+  );
+$cron$);

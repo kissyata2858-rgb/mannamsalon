@@ -6777,19 +6777,28 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
       if (error) throw error; L.push(...data); if (data.length < 1000) break; }
     const by = {}; L.filter(o => MR_RE.test(String(o.event || '') + ' ' + String(o.product || ''))).forEach(o => { const ph = String(o.phone || '').replace(/\D/g, ''); if (!/^01\d{8,9}$/.test(ph)) return; (by[ph] = by[ph] || []).push(o); });
     const ex = {}; SRV.rows.forEach(r => ex[r.phone] = r);
-    const add = [], upd = [];
+    const add = [], upd = [], gone = [];
     Object.entries(by).forEach(([ph, os]) => {
       const live = os.filter(o => o.stat !== '취소').sort((a, b) => String(b.time).localeCompare(String(a.time)));
       const o = live[0] || os.sort((a, b) => String(b.time).localeCompare(String(a.time)))[0];
       const row = { phone: ph, name: String(o.name || ''), gender: o.gender === '여' ? '여' : '남', age: String(o.age || ''), session: sesOfOrder(o), order_id: String(o.id), cancelled: !live.length };
       const e = ex[ph];
-      if (!e){ if (!row.cancelled) add.push(Object.assign({ src: 'order' }, row)); return; }
+      if (!e){ if (!row.cancelled && row.session && row.session >= ymd(new Date())) add.push(Object.assign({ src: 'order' }, row)); return; }   // 지난 회차 주문으로는 만들지 않음
       if (e.src !== 'order') return;
+      if (row.cancelled){ gone.push(e); return; }   // 환불(주문 취소) = 바로 삭제
       if (e.order_id !== row.order_id || e.cancelled !== row.cancelled || e.session !== row.session || e.name !== row.name) upd.push(row);
     });
     if (add.length){ const { error } = await sb.from('mr_members').upsert(add, { onConflict: 'phone', ignoreDuplicates: true }); if (error) throw error; }
     for (const r of upd){ const { phone, ...rest } = r; await sb.from('mr_members').update(rest).eq('phone', phone); }
+    for (const e of gone) await eraseSrv(sb, e);
+    if (gone.length) SRV.rows = SRV.rows.filter(r => !gone.includes(r));
     return add;
+  }
+  /* 환불한 사람: 서류 · 사진 파일과 명단 줄을 서버에서 바로 지움 (서버도 매시간 한 번 더 확인해 지움) */
+  async function eraseSrv(sb, r){
+    const paths = []; (r.photos || []).forEach(p => p && p.path && paths.push(p.path)); Object.values(r.docs || {}).forEach(d => (d.files || []).forEach(f => f.path && paths.push(f.path)));
+    if (paths.length){ const { error } = await sb.storage.from('mr-files').remove(paths); if (error) console.warn('[매리살롱] 파일 삭제 실패', error); }
+    const { error } = await sb.from('mr_members').delete().eq('phone', r.phone); if (error) console.warn('[매리살롱] 명단 삭제 실패', error);
   }
   async function loadSrv(opt){
     const sb = cloud(); if (!sb || SRV.busy) return; SRV.busy = true;
@@ -7272,7 +7281,10 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
     if (d.mrView && (d.mrView.split('|')[2] != null || (find(d.mrView.split('|')[0]) || {}).src === 'srv')){ const [id, k, i0] = d.mrView.split('|'); const c = find(id); const f = c && c.u.docs[k]; if (!f) return; const dc = DOCS.find(x => x[0] === k);
       const i = Math.min(+i0 || 0, f.files.length - 1); const fl = f.files[i]; const isPdf = /pdf$/i.test(fl.type || '') || /\.pdf$/i.test(fl.name || '') || /\.pdf$/i.test(fl.path || '');
       toast('파일 여는 중…');
-      srvFileUrl(fl.path).then(url => fetch(url)).then(r => r.blob()).then(bl => { const bu = URL.createObjectURL(bl);
+      srvFileUrl(fl.path).then(url => fetch(url)).then(r => r.blob())
+        .then(bl => fl.gz || /\.gz$/.test(fl.path || '') ? new Response(bl.stream().pipeThrough(new DecompressionStream('gzip'))).blob() : bl)   // 압축 저장된 원본 서류를 풀어서 보기
+        .then(bl => new Blob([bl], { type: fl.type || (isPdf ? 'application/pdf' : 'image/jpeg') }))
+        .then(bl => { const bu = URL.createObjectURL(bl);
         openViewer({ title: (dc ? dc[1] : '서류') + ' · ' + c.name, name: fl.name, kind: isPdf ? 'pdf' : 'img', src: bu, files: f.files.length > 1 ? f.files : null, fi: i, id, k, live: lstage(c.u) === 'wait', st: f.state || 'up' }); })
         .catch(() => toast('파일을 열지 못했어요')); return; }
     if (d.mrView){ const [id, k] = d.mrView.split('|'); const c = find(id); const f = c && c.u.docs[k]; if (!f) return; const dc = DOCS.find(x => x[0] === k);

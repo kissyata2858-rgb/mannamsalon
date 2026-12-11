@@ -7,7 +7,14 @@
 //   NHN_SMS_APPKEY · NHN_SMS_SECRET · NHN_SMS_FROM          (nhn_sms) NHN Cloud SMS 앱키 · 시크릿 키 · 등록 발신번호
 //   NHN_ATA_APPKEY · NHN_ATA_SECRET · NHN_ATA_SENDERKEY · NHN_ATA_TPL   (nhn_alimtalk) 알림톡 앱키 · 시크릿 키 · 발신 키 · 인증번호 템플릿 코드
 //   NHN_ATA_PARAM      (선택) 템플릿 안 인증번호 변수 이름, 기본 '인증번호'
-//   OTP_TEST_PHONES    (선택) 시험용 번호, 쉼표로 구분 — 이 번호는 문자 대신 화면에 인증번호가 나와요
+//   OTP_TEST_PHONES    (선택) 시험용 번호, 쉼표로 구분 — 문자를 보내지 않고, 결제 명단에 없어도 다음 토요일 회차로 들어가요
+//   OTP_TEST_CODE      (선택) 시험용 번호의 고정 인증번호 (예: 12345678) — 없으면 화면에 그때그때 번호가 나와요
+//   MARRY_CRON_KEY     자동 삭제(매시간) 호출용 비밀값 — marry_tables.sql 의 cron 과 같은 값
+//
+// 보관 · 삭제 규칙
+//   · 서류는 고객 앱에서 압축(gzip)해서 올림
+//   · 참가확정(서류 모두 통과) 6개월 뒤: 서류 · 사진 파일 삭제 (명단 줄은 이전 참가 확인용으로 남김)
+//   · 환불(주문 취소) · 탈퇴 · 회차가 지났는데 참가확정이 안 된 사람(등록 실패): 줄과 파일 모두 바로 삭제
 //   ALLOW_ORIGIN       (선택) 고객 앱 주소, 기본 https://marrysalon.nana59688.workers.dev
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -26,12 +33,14 @@ const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
 const BUCKET = 'mr-files';
 const DOC_KEYS: Record<string, { req: boolean; multi?: boolean }> = { work: { req: true }, marriage: { req: true }, income: { req: true }, edu: { req: true }, license: { req: false }, asset: { req: true, multi: true } };
 const MR_RE = /메리지|매리살롱|메리살롱|매리지/;
-const OTP_MIN = 3, SEND_MAX = 5, TRY_MAX = 5, SESSION_DAYS = 180;
+const OTP_MIN = 3, SEND_MAX = 5, TRY_MAX = 5, SESSION_DAYS = 180, KEEP_DAYS = 183;
 
 const digits = (s: unknown) => String(s ?? '').replace(/\D/g, '');
 const now = () => new Date();
 async function sha(s: string) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); }
 const pepper = () => env('OTP_PEPPER') || env('SUPABASE_SERVICE_ROLE_KEY').slice(-24);
+const ymd = (d: Date) => new Date(d.getTime() + 9 * 36e5).toISOString().slice(0, 10);   // 한국 날짜
+const nextSat = () => { const d = new Date(Date.now() + 9 * 36e5); d.setUTCDate(d.getUTCDate() + ((6 - d.getUTCDay() + 7) % 7 || 7)); return d.toISOString().slice(0, 10); };
 const testPhones = () => env('OTP_TEST_PHONES').split(',').map(digits).filter(Boolean);
 class Fail extends Error { constructor(public code: string, msg: string) { super(msg); } }
 
@@ -48,8 +57,10 @@ function sessionOf(o: any): string | null {
 async function memberFromOrders(phone: string) {
   const { data } = await db.from('orders').select('id,time,gender,age,name,phone,stat,event,product').eq('phone', phone).limit(50);
   const L = (data || []).filter((o: any) => MR_RE.test(String(o.event || '') + ' ' + String(o.product || '')) && o.stat !== '취소');
-  if (!L.length) return null;
-  const o = L.sort((a: any, b: any) => String(b.time).localeCompare(String(a.time)))[0];
+  const today = ymd(now());
+  const live = L.filter((o: any) => (sessionOf(o) || '') >= today);   // 지난 회차 주문으로는 다시 만들지 않음
+  if (!live.length) return null;
+  const o = live.sort((a: any, b: any) => String(b.time).localeCompare(String(a.time)))[0];
   const row = { phone, name: String(o.name || ''), gender: o.gender === '여' ? '여' : '남', age: String(o.age || ''), session: sessionOf(o), order_id: String(o.id), src: 'order' };
   const { data: ins } = await db.from('mr_members').upsert(row, { onConflict: 'phone', ignoreDuplicates: true }).select('*');
   if (ins && ins[0]) return ins[0];
@@ -58,7 +69,51 @@ async function memberFromOrders(phone: string) {
 }
 async function memberOf(phone: string) {
   const { data } = await db.from('mr_members').select('*').eq('phone', phone).maybeSingle();
-  return data || await memberFromOrders(phone);
+  if (data) return data;
+  if (testPhones().includes(phone)) {
+    const { data: t } = await db.from('mr_members').upsert({ phone, name: '시험', gender: '남', age: '', session: nextSat(), src: 'test' }, { onConflict: 'phone', ignoreDuplicates: true }).select('*');
+    if (t && t[0]) return t[0];
+  }
+  return await memberFromOrders(phone);
+}
+
+/* ---------- 삭제 ---------- */
+function filesOf(m: any) {
+  const out: string[] = [];
+  (m.photos || []).forEach((p: any) => p && p.path && out.push(p.path));
+  Object.values(m.docs || {}).forEach((d: any) => (d.files || []).forEach((f: any) => f.path && out.push(f.path)));
+  return out;
+}
+async function removeFiles(paths: string[]) { for (let i = 0; i < paths.length; i += 100) await db.storage.from(BUCKET).remove(paths.slice(i, i + 100)); }
+async function erase(m: any) {   // 줄 · 파일 · 로그인 · 인증번호 모두 지움
+  const extra: string[] = [];
+  for (const dir of ['photo', ...Object.keys(DOC_KEYS).map(k => 'doc-' + k)]) { const { data } = await db.storage.from(BUCKET).list(`${m.phone}/${dir}`, { limit: 100 }); (data || []).forEach((o: any) => extra.push(`${m.phone}/${dir}/${o.name}`)); }
+  await removeFiles([...new Set([...filesOf(m), ...extra])]);
+  await db.from('mr_sessions').delete().eq('phone', m.phone);
+  await db.from('mr_otp').delete().eq('phone', m.phone);
+  await db.from('mr_members').delete().eq('phone', m.phone);
+}
+async function purge() {
+  const { data: rows } = await db.from('mr_members').select('*').limit(5000);
+  const L = rows || []; const today = ymd(now()); const out = { erased: 0, expired: 0 };
+  // 주문이 모두 취소됐는지 (환불)
+  const phones = L.filter((m: any) => m.src === 'order').map((m: any) => m.phone);
+  const liveOrder = new Set<string>();
+  for (let i = 0; i < phones.length; i += 200) {
+    const { data } = await db.from('orders').select('phone,stat,event,product').in('phone', phones.slice(i, i + 200));
+    (data || []).forEach((o: any) => { if (o.stat !== '취소' && MR_RE.test(String(o.event || '') + ' ' + String(o.product || ''))) liveOrder.add(String(o.phone)); });
+  }
+  for (const m of L) {
+    const refunded = m.cancelled || (m.src === 'order' && !liveOrder.has(m.phone));
+    const failed = m.status !== 'approved' && m.session && m.session < today;
+    if (refunded || m.withdrawn_at || failed) { await erase(m); out.erased++; continue; }
+    if (m.status === 'approved' && m.approved_at && Date.now() - new Date(m.approved_at).getTime() > KEEP_DAYS * 864e5 && (filesOf(m).length || Object.keys(m.docs || {}).length)) {
+      await removeFiles(filesOf(m)); await db.from('mr_members').update({ docs: {}, photos: [], files_purged_at: now().toISOString() }).eq('phone', m.phone); out.expired++;
+    }
+  }
+  await db.from('mr_otp').delete().lt('window_at', new Date(Date.now() - 864e5).toISOString());
+  await db.from('mr_sessions').delete().lt('expires_at', now().toISOString());
+  return out;
 }
 
 /* ---------- 인증번호 보내기 ---------- */
@@ -104,7 +159,7 @@ async function view(m: any) {
   return {
     phone: m.phone, pay: { name: m.name, gender: m.gender, age: m.age, session: m.session }, consent: m.consent, answers: m.answers || {},
     photos: (m.photos || []).map((p: any) => ({ path: p.path, url: urls[p.path] || '' })),
-    docs: Object.fromEntries(Object.entries(m.docs || {}).map(([k, d]: any) => [k, { ...d, files: (d.files || []).map((f: any) => ({ name: f.name, size: f.size, at: f.at, path: f.path, url: urls[f.path] || '' })) }])),
+    docs: Object.fromEntries(Object.entries(m.docs || {}).map(([k, d]: any) => [k, { ...d, files: (d.files || []).map((f: any) => ({ name: f.name, size: f.size, at: f.at, path: f.path, gz: !!f.gz, type: f.type || '', url: urls[f.path] || '' })) }])),
     status: m.status, dirty: m.dirty, submittedAt: m.submitted_at, resubmittedAt: m.resubmitted_at, approvedAt: m.approved_at, photoReason: m.photo_reason, event: m.event || null,
   };
 }
@@ -131,11 +186,11 @@ async function handle(b: any) {
     const fresh = !o || now().getTime() - new Date(o.window_at).getTime() > 30 * 60e3;
     const sends = fresh ? 0 : o.sends;
     if (sends >= SEND_MAX) throw new Fail('rate', '인증번호는 30분에 5번까지 받을 수 있어요. 잠시 뒤 다시 해 주세요');
-    const isTest = testPhones().includes(phone);
-    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000);
+    const isTest = testPhones().includes(phone); const fixed = isTest ? digits(env('OTP_TEST_CODE')) : '';
+    const code = fixed || String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000);
     if (!isTest) await sendCode(phone, code);
     await db.from('mr_otp').upsert({ phone, code_hash: await sha(pepper() + phone + code), expires_at: new Date(Date.now() + OTP_MIN * 60e3).toISOString(), tries: 0, sends: sends + 1, window_at: fresh ? now().toISOString() : o.window_at });
-    return { ok: true, seconds: OTP_MIN * 60, name: m.name, ...(isTest ? { testCode: code } : {}) };
+    return { ok: true, seconds: OTP_MIN * 60, name: m.name, len: code.length, ...(isTest && !fixed ? { testCode: code } : {}) };
   }
 
   if (a === 'otp_verify') {
@@ -156,6 +211,11 @@ async function handle(b: any) {
     return { ok: true, token, me: await view(m) };
   }
 
+  if (a === 'purge') {
+    if (!env('MARRY_CRON_KEY') || b.key !== env('MARRY_CRON_KEY')) throw new Fail('auth', '권한이 없어요');
+    return { ok: true, ...(await purge()) };
+  }
+
   const m = await auth(b.token);
   const phone = m.phone;
 
@@ -171,11 +231,11 @@ async function handle(b: any) {
 
   if (a === 'upload') {   // 올릴 자리(서명된 주소)를 받음 → 고객 앱이 파일을 바로 저장소로 올림 → attach
     editable(m);
-    const kind = b.kind === 'doc' ? 'doc' : 'photo'; const type = String(b.type || '');
+    const kind = b.kind === 'doc' ? 'doc' : 'photo'; const type = String(b.type || ''); const gz = kind === 'doc' && !!b.gz;
     if (kind === 'photo' ? !/^image\//.test(type) : !(/^image\//.test(type) || type === 'application/pdf')) throw new Fail('type', 'PDF나 사진 파일만 올릴 수 있어요');
     if (!(+b.size > 0 && +b.size <= 10 * 1024 * 1024)) throw new Fail('size', '파일 한 개는 10MB까지 올릴 수 있어요');
     if (kind === 'doc' && !DOC_KEYS[String(b.key)]) throw new Fail('key', '서류 종류를 확인해 주세요');
-    const ext = type === 'application/pdf' ? 'pdf' : type === 'image/png' ? 'png' : 'jpg';
+    const ext = (type === 'application/pdf' ? 'pdf' : type === 'image/png' ? 'png' : 'jpg') + (gz ? '.gz' : '');
     const path = `${phone}/${kind === 'doc' ? 'doc-' + b.key : 'photo'}/${crypto.randomUUID()}.${ext}`;
     const { data, error } = await db.storage.from(BUCKET).createSignedUploadUrl(path);
     if (error || !data) throw new Fail('storage', '올릴 준비를 하지 못했어요. 잠시 뒤 다시 해 주세요');
@@ -194,7 +254,7 @@ async function handle(b: any) {
       return { ok: true, me: await view(await upd(phone, patch)) };
     }
     const key = String(b.key); const def = DOC_KEYS[key]; if (!def) throw new Fail('key', '서류 종류를 확인해 주세요');
-    const docs = { ...(m.docs || {}) }; const file = { path, name: String(b.name || '파일').slice(0, 120), size: +b.size || 0, type: String(b.type || ''), at: Date.now() };
+    const docs = { ...(m.docs || {}) }; const file = { path, name: String(b.name || '파일').slice(0, 120), size: +b.size || 0, orig: +b.orig || 0, type: String(b.type || ''), gz: path.endsWith('.gz'), at: Date.now() };
     const old = docs[key] || { files: [] };
     let files;
     if (def.multi) { files = (old.files || []).concat([file]); if (files.length > 10) throw new Fail('max', '자산 서류는 10개까지 올릴 수 있어요'); }
@@ -233,8 +293,7 @@ async function handle(b: any) {
   if (a === 'logout') { if (b.token) await db.from('mr_sessions').delete().eq('token_hash', await sha(String(b.token))); return { ok: true }; }
 
   if (a === 'withdraw') {
-    await upd(phone, { withdrawn_at: now().toISOString(), purge_at: new Date(Date.now() + 90 * 864e5).toISOString(), dirty: false });
-    await db.from('mr_sessions').delete().eq('phone', phone);
+    await erase(m);   // 탈퇴 = 바로 삭제
     return { ok: true };
   }
 
