@@ -6194,7 +6194,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   'use strict';
   // 진행일정 자동 정리는 이 날짜(포함) 이후 문토 소셜링부터 — 그 전 회차는 건드리지 않음
   const MUNTO_FROM = '2026-11-16';
-  const CACHE = '__munto_cache_v1';      // '__'로 시작 → 클라우드에 올리지 않음 (원본이 Supabase에 있음)
+  const CACHE = '__munto_cache_v2';   // v2: 예전(11월 이전) 문토 기록을 나중에 넣어서 기존 기억(v1)에 빠져 있었음 → 한 번 전부 다시 받음      // '__'로 시작 → 클라우드에 올리지 않음 (원본이 Supabase에 있음)
   const WD = '일월화수목금토';
   const pad = (n) => String(n).padStart(2, '0');
   let idbP = null;
@@ -6280,6 +6280,9 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
       if (!sb || !(C.user && C.user())) return false;
       let cache = null; try { cache = await kv('readonly', s => s.get(CACHE)); } catch(e){}
       if (!cache || force) cache = { at:'', mem:{} };
+      if (!cache.at) try { await kv('readwrite', s => s.delete('__munto_cache_v1')); } catch(e){}
+      // 서버의 멤버 수가 이 기기 기억보다 확실히 많으면(예전 기록을 나중에 한꺼번에 넣은 경우 등 · 바뀐 것만 받기로는 못 잡음) 처음부터 다시 받음
+      if (cache.at) try { const { count } = await sb.from('munto_members').select('user_id', { count:'exact', head:true }); if (count && count > Object.keys(cache.mem).length + 50) cache = { at:'', mem:{} }; } catch(e){}
       // 소셜링 전체 (수백 개 · 가벼움)
       const socs = []; for (let f = 0; ; f += 1000){ const { data, error } = await sb.from('munto_socialings').select('id,title,status,event_at,finish_at,location,price,synced_at,members_done').range(f, f + 999); if (error) throw error; socs.push(...data); if (data.length < 1000) break; }
       // 소셜링 목록은 멤버까지 다 받은 뒤에 한꺼번에 바꿈 (먼저 바꾸면 멤버를 받는 동안 진행일정에 '멤버 0명'이 전달돼
