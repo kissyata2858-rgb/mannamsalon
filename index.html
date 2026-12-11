@@ -6758,13 +6758,91 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
     DEMO.users[YOON] = u; write(DEMO_KEY, DEMO);
   })();
 
-  /* ----- 고객 목록 = 웹앱 가입자 + 웹앱 결제 명단(가입 전) + 예시 고객 ----- */
+  /* ----- 서버 (Supabase): 매리살롱 결제 명단 + 고객 앱 작성 내용 (표 mr_members · 저장소 mr-files) -----
+     · 결제 명단 = 주문관리 주문 중 일정 · 상품 이름에 '메리지' · '매리살롱'이 들어간 주문 (취소 제외) — 열 때마다 자동으로 맞춤
+     · 고객이 고객 앱(marrysalon)에서 쓴 설문 · 사진 · 서류를 읽고, 심사 결과(확인 · 반려 · 승인)를 같은 줄에 저장 */
+  const MR_RE = /메리지|매리살롱|메리살롱|매리지/;
+  const SRV = { rows: [], urls: {}, at: 0, busy: false, err: '' };
+  const tsOf = v => v ? new Date(v).getTime() : undefined;
+  function sesOfOrder(o){
+    const t = String(o.event || '') + ' ' + String(o.product || ''); const m = t.match(/(\d{1,2})\s*[./월]\s*(\d{1,2})(?!\d)/); if (!m) return null;
+    const mo = +m[1], d = +m[2]; if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return null;
+    const ot = String(o.time || ''); const od = ot.length >= 6 ? new Date(2000 + +ot.slice(0, 2), +ot.slice(2, 4) - 1, +ot.slice(4, 6)) : new Date();
+    const y = od.getFullYear() + (mo < od.getMonth() + 1 - 6 ? 1 : 0); return y + '-' + pad(mo) + '-' + pad(d);
+  }
+  const birthOf = age => { const n = String(age || '').replace(/\D/g, ''); if (n.length === 4) return n + '-01-01'; if (n.length === 2) return (+n <= thisYear % 100 ? '20' : '19') + n + '-01-01'; return ''; };
+  async function syncOrders(sb){
+    const L = []; for (let f = 0; ; f += 1000){ const { data, error } = await sb.from('orders').select('id,time,gender,age,name,phone,stat,event,product')
+        .or('event.ilike.*메리지*,product.ilike.*메리지*,event.ilike.*매리살롱*,product.ilike.*매리살롱*,event.ilike.*메리살롱*,product.ilike.*메리살롱*').range(f, f + 999);
+      if (error) throw error; L.push(...data); if (data.length < 1000) break; }
+    const by = {}; L.filter(o => MR_RE.test(String(o.event || '') + ' ' + String(o.product || ''))).forEach(o => { const ph = String(o.phone || '').replace(/\D/g, ''); if (!/^01\d{8,9}$/.test(ph)) return; (by[ph] = by[ph] || []).push(o); });
+    const ex = {}; SRV.rows.forEach(r => ex[r.phone] = r);
+    const add = [], upd = [];
+    Object.entries(by).forEach(([ph, os]) => {
+      const live = os.filter(o => o.stat !== '취소').sort((a, b) => String(b.time).localeCompare(String(a.time)));
+      const o = live[0] || os.sort((a, b) => String(b.time).localeCompare(String(a.time)))[0];
+      const row = { phone: ph, name: String(o.name || ''), gender: o.gender === '여' ? '여' : '남', age: String(o.age || ''), session: sesOfOrder(o), order_id: String(o.id), cancelled: !live.length };
+      const e = ex[ph];
+      if (!e){ if (!row.cancelled) add.push(Object.assign({ src: 'order' }, row)); return; }
+      if (e.src !== 'order') return;
+      if (e.order_id !== row.order_id || e.cancelled !== row.cancelled || e.session !== row.session || e.name !== row.name) upd.push(row);
+    });
+    if (add.length){ const { error } = await sb.from('mr_members').upsert(add, { onConflict: 'phone', ignoreDuplicates: true }); if (error) throw error; }
+    for (const r of upd){ const { phone, ...rest } = r; await sb.from('mr_members').update(rest).eq('phone', phone); }
+    return add;
+  }
+  async function loadSrv(opt){
+    const sb = cloud(); if (!sb || SRV.busy) return; SRV.busy = true;
+    try {
+      const get = async () => { const out = []; for (let f = 0; ; f += 1000){ const { data, error } = await sb.from('mr_members').select('*').range(f, f + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; } return out; };
+      SRV.rows = await get();
+      let added = [];
+      try { added = await syncOrders(sb); if (added.length) SRV.rows = await get(); } catch(e){ console.warn('[매리살롱] 주문 → 결제 명단 맞추기 실패', e); }
+      const need = []; SRV.rows.forEach(r => (r.photos || []).forEach(p => { if (p && p.path && !SRV.urls[p.path]) need.push(p.path); }));
+      for (let i = 0; i < need.length; i += 100){ const { data } = await sb.storage.from('mr-files').createSignedUrls(need.slice(i, i + 100), 6 * 3600); (data || []).forEach(x => { if (x.signedUrl) SRV.urls[x.path] = x.signedUrl; }); }
+      SRV.at = Date.now(); SRV.err = '';
+      const v = document.body.dataset.view; if (v === 'rotation') renderRotation(); else if (v === 'customers') renderCustomers(); ntRender();
+      if (added.length) autoInvite(added.map(r => r.phone));
+    } catch(e){ SRV.err = String(e && e.message || e); console.warn('[매리살롱] 서버 불러오기 실패', e); }
+    finally { SRV.busy = false; }
+  }
+  function srvU(r){
+    const docs = {}; Object.entries(r.docs || {}).forEach(([k, d]) => { const files = (d.files || []).map(f => Object.assign({}, f)); if (!files.length) return; docs[k] = Object.assign({}, d, { files, name: files.length > 1 ? files[0].name + ' 외 ' + (files.length - 1) + '개' : files[0].name }); });
+    return { src: 'srv', signed: !!r.signed_at, createdAt: tsOf(r.signed_at), consent: r.consent, answers: r.answers || {}, photos: (r.photos || []).map(p => SRV.urls[p.path] || ''), docs,
+      status: r.status || undefined, dirty: r.dirty, submittedAt: tsOf(r.submitted_at), resubmittedAt: tsOf(r.resubmitted_at), rejectedAt: tsOf(r.rejected_at), approvedAt: tsOf(r.approved_at),
+      photoState: r.photo_state || undefined, photoReason: r.photo_reason || undefined, event: r.event || null, msgs: (r.msgs || []).slice(), withdrawnAt: tsOf(r.withdrawn_at), purgeAt: tsOf(r.purge_at) };
+  }
+  /* 심사 결과만 서버에 씀 · 서류는 지금 서버에 있는 파일 기준으로 상태 · 사유만 옮김 (고객이 그 사이 새로 올린 파일은 그대로 '확인 대기') */
+  const srvQ = {};
+  function saveSrv(c){
+    const u = c.u; const r = SRV.rows.find(x => x.phone === c.id); if (!r) return;
+    const keyOf = d => (d && d.files || []).map(f => f.path).join('|');
+    const docs = Object.assign({}, r.docs || {});
+    Object.keys(docs).forEach(k => { const mine = (u.docs || {})[k]; if (mine && keyOf(mine) === keyOf(docs[k])) docs[k] = Object.assign({}, docs[k], { state: mine.state || 'up', reason: mine.reason || null }); });
+    const iso = t => t ? new Date(t).toISOString() : null;
+    const patch = { status: u.status || null, docs, photo_state: u.photoState || null, photo_reason: u.photoReason || null, approved_at: iso(u.approvedAt), rejected_at: iso(u.rejectedAt), msgs: (u.msgs || []).slice(-30), event: u.event || null };
+    Object.assign(r, patch);
+    const sb = cloud(); if (!sb){ toast('어드민에 로그인해야 저장돼요'); return; }
+    clearTimeout(srvQ[c.id]); srvQ[c.id] = setTimeout(async () => { const { error } = await sb.from('mr_members').update(patch).eq('phone', c.id); if (error) toast('서버 저장 실패: ' + error.message); }, 300);
+  }
+  async function srvFileUrl(path){ const sb = cloud(); if (!sb) return ''; const { data } = await sb.storage.from('mr-files').createSignedUrl(path, 600); return (data && data.signedUrl) || ''; }
+  function addManual(){
+    const sb = cloud(); if (!sb){ toast('어드민에 로그인해야 추가할 수 있어요'); return; }
+    const t = prompt(`${md(RS.ses)} 회차 결제 명단에 직접 추가할 사람\n'이름 번호 성별' 순서로 적어 주세요 (여러 명은 줄바꿈)\n예) 홍길동 010-1234-5678 남`); if (!t) return;
+    const rows = t.split(/\n/).map(l => l.trim()).filter(Boolean).map(l => { const ph = (l.match(/01\d[\d\s-]{7,11}\d/) || [''])[0].replace(/\D/g, ''); const g = /여/.test(l.replace(/[가-힣]{2,4}\s/, '')) ? '여' : '남'; const name = (l.match(/[가-힣]{2,5}/) || [''])[0]; return { phone: ph, name, gender: g, session: RS.ses, src: 'manual' }; }).filter(r => /^01\d{8,9}$/.test(r.phone) && r.name);
+    if (!rows.length){ toast('이름과 번호를 확인해 주세요'); return; }
+    sb.from('mr_members').upsert(rows, { onConflict: 'phone', ignoreDuplicates: true }).then(({ error }) => { if (error){ toast('추가 실패: ' + error.message); return; } toast(rows.length + '명 추가했어요'); loadSrv(); });
+  }
+  setInterval(() => { const v = document.body.dataset.view; if ((v === 'rotation' || v === 'customers') && !document.hidden) loadSrv(); }, 60000);
+  window.addEventListener('focus', () => { const v = document.body.dataset.view; if ((v === 'rotation' || v === 'customers') && Date.now() - SRV.at > 15000) loadSrv(); });
+  setTimeout(() => loadSrv(), 2500);
+
+  /* ----- 고객 목록 = 서버의 매리살롱 결제 명단 (주문관리 주문 + 직접 추가) ----- */
   let WEB = null;
   function all(){
     WEB = read(WEB_KEY) || { users: {}, session: null };
     const list = [];
-    Object.entries(WEB_PAY).forEach(([ph, p]) => { const u = WEB.users[ph]; list.push({ id: ph, src: 'web', u: u || { signed: false, answers: {} }, pay: p, session: WEB_SESSION, orderedAt: (u && u.createdAt) || 0 }); });
-    Object.entries(DEMO.users).forEach(([ph, u]) => list.push({ id: ph, src: 'demo', u, pay: { name: u.payName, gender: u.gender }, session: u.session, orderedAt: u.orderedAt }));
+    SRV.rows.filter(r => !r.cancelled && r.session).forEach(r => list.push({ id: r.phone, src: 'srv', u: srvU(r), pay: { name: r.name, gender: r.gender, birth: birthOf(r.age) }, session: r.session, orderedAt: tsOf(r.created_at) || 0 }));
     list.forEach(c => { c.a = c.u.answers || {}; c.stage = stage(c.u); c.name = (c.a.name && c.a.name.trim()) || c.pay.name; c.gender = c.pay.gender;
       c.age = c.a.birthYear ? thisYear - c.a.birthYear : (c.pay.birth ? thisYear - Number(c.pay.birth.slice(0, 4)) : null);
       c.idx = [c.name, c.pay.name, c.id.slice(-4), c.a.company, c.a.job, c.a.jobType, c.a.school && c.a.school.univ, c.a.region && c.a.region.sido, c.a.region && c.a.region.gu, c.a.mbti].filter(Boolean).join(' ').toLowerCase(); });
@@ -6776,7 +6854,7 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
     if (u.status === 'submitted' || u.status === 'rejected'){ const ds = Object.values(u.docs || {}); return (u.status === 'rejected' || u.photoReason || ds.some(f => f.state === 'ok' || f.state === 'rej')) ? 'review' : 'sent'; }
     return 'order';
   }
-  function saveC(c){ if (c.src === 'web'){ WEB.users[c.id] = c.u; write(WEB_KEY, WEB); } else { DEMO.users[c.id] = c.u; write(DEMO_KEY, DEMO); } }
+  function saveC(c){ if (c.src === 'srv'){ saveSrv(c); return; } if (c.src === 'web'){ WEB.users[c.id] = c.u; write(WEB_KEY, WEB); } else { DEMO.users[c.id] = c.u; write(DEMO_KEY, DEMO); } }
   const mask = ph => ph.slice(0, 3) + '-****-' + ph.slice(-4);
   const mbti = a => a.mbti && a.mbti !== 'TEST' ? a.mbti : (a.mbti === 'TEST' ? '간이 테스트' : '');
   const regionT = a => a.region ? [a.region.sido, a.region.gu].filter(Boolean).join(' ') : '';
@@ -6849,6 +6927,7 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
         <div class="mr-month"><button class="mr-arrow" data-mr-mon="-1" aria-label="이전 달">‹</button><b>${RS.y}년 ${RS.m + 1}월</b><button class="mr-arrow" data-mr-mon="1" aria-label="다음 달">›</button></div>
         <div class="mr-dates">${sess.map(dateBtn).join('')}</div>
       </div>
+      ${!cloud() ? '<div class="card" style="padding:12px 16px;color:var(--bad,#B3261E)">어드민에 로그인해야 매리살롱 결제 명단 · 고객 앱 내용을 불러와요.</div>' : SRV.err ? `<div class="card" style="padding:12px 16px;color:var(--bad,#B3261E)">서버에서 명단을 불러오지 못했어요: ${esc(SRV.err)} (Supabase에 marry_tables.sql을 실행했는지 확인해 주세요)</div>` : ''}
       <div class="mr-tabs" style="grid-template-columns:repeat(6,minmax(0,1fr))">
         ${[['all', '결제 명단', scoped.length], ['none', '미제출', n('none')], ['draft', '작성중', n('draft')], ['wait', '심사', n('wait')], ['rej', '반려', n('rej')], ['ok', '승인', n('ok')]].map(([k, t, c]) => `<button class="mr-tab ${RS.f === k ? 'on' : ''}" data-mr-f="${k}"><span>${t}</span><strong>${c}명</strong></button>`).join('')}
       </div>
@@ -6856,6 +6935,8 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
         <div class="card mr-left">
           <div class="mr-ltool">
             <span class="t">💍 ${md(RS.ses)} 메리지 회차 표</span><span style="flex:1"></span>
+            <button class="btn" data-mr-invite title="이 회차 결제 명단 중 아직 가입하지 않았고 안내를 받지 않은 사람에게 '서류 등록 안내' 알림톡을 보내요">📨 서류 등록 안내</button>
+            <button class="btn" data-mr-add title="주문관리에 없는 결제자를 이 회차 명단에 직접 추가해요">＋ 명단 추가</button>
             <button class="btn" data-mr-eve title="이 회차 참가확정자 모두에게 '행사 전날 안내' 알림톡을 보내요">💬 전날 안내</button>
             <button class="btn" data-mr-set title="솔라피 알림톡 템플릿 ID · 장소 · 자동 발송 설정">⚙ 알림톡</button>
             <button class="btn" data-mr-resync title="결제 명단 · 심사 결과(상태 ㅇ·ㅅ·x)를 표에 다시 반영해요">↻ 명단 반영</button>
@@ -6941,7 +7022,7 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
     const m = L.filter(c => c.gender === '남').length;
     const tr = c => `<tr><td>${c.no}</td><td>${yy(c)}</td><td>${esc(c.pay.name)}</td><td><b>${esc(c.name)}</b></td><td>${esc(infoT(c))}</td><td style="text-align:center;font-weight:800;color:${{ ok: '#14A06B', wait: '#B07A00', rej: '#E5484D' }[c.ls] || '#999'}">${stMark(c.ls)}</td><td>${c.id}</td><td>${esc([((read(DUP_KEY) || {})[RS.ses] || {})[c.id], c.a.name && c.a.name.trim() !== c.pay.name ? '명단 이름 다름' : ''].filter(Boolean).join(' · '))}</td><td>${esc(c.a.company || '')}</td><td>${LST[c.ls][1]}</td></tr>`;
     const grp = (g, ic) => { const G = L.filter(c => c.gender === g); return G.length ? `<tr><td colspan="10" style="background:#F3F4F8;font-weight:800">${ic} ${g}성 ${G.length}명</td></tr>` + G.map(tr).join('') : ''; };
-    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div><div style="font-size:13px;color:#6B7280">만남살롱 메리지 로테이션소개팅</div><div style="font-size:24px;font-weight:800;margin-top:4px">${md(RS.ses)} 강남 회차 명단</div></div><div style="font-size:13px;color:#6B7280">💜 ${m} · ❤️ ${L.length - m} · 승인 ${L.filter(c => c.ls === 'ok').length} · 출력 ${fmtT(Date.now())}</div></div>
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px"><div><div style="font-size:13px;color:#6B7280">매리살롱 로테이션 소개팅</div><div style="font-size:24px;font-weight:800;margin-top:4px">${md(RS.ses)} 강남 회차 명단</div></div><div style="font-size:13px;color:#6B7280">💜 ${m} · ❤️ ${L.length - m} · 승인 ${L.filter(c => c.ls === 'ok').length} · 출력 ${fmtT(Date.now())}</div></div>
       <table style="width:100%;border-collapse:collapse;font-size:13px;min-width:0"><thead><tr>${['번호','나이','닉네임','이름','정보(연령/직업/키)','상태','연락처','중복,요청','회사명','현재상태'].map(h => `<th style="text-align:left;border-bottom:2px solid #141824;padding:8px 6px;font-size:12px">${h}</th>`).join('')}</tr></thead>
       <tbody>${grp('남', '💜')}${grp('여', '❤️')}</tbody></table>
       <div style="margin-top:14px;font-size:11px;color:#9CA3AF">상태: ㅇ 승인 · ㅅ 심사대기 · x 반려 · 빈칸 미제출 — 개인정보가 담긴 문서예요. 행사 후 파기해 주세요.</div>`;
@@ -6977,7 +7058,7 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
     const reqDocs = DOCS.filter(d => d[2]); const allOk = reqDocs.every(([k]) => docs[k] && docs[k].state === 'ok') && u.photoState !== 'rej';
     const anyRej = Object.values(docs).some(f => f.state === 'rej') || u.photoState === 'rej';
     const head = `<div class="mr-rh"><div><b style="font-size:18px">${esc(c.name)} · ${c.gender} ${yy(c) ? yy(c) + '년생' : ''}</b>${c.a.name && c.a.name.trim() !== c.pay.name ? ` <span class="pill p-bad">명단: ${esc(c.pay.name)}</span>` : ''}<small style="display:block;color:var(--muted);margin-top:3px">${fmtPh(c.id)} · ${md(c.session)} 강남</small></div><span style="font-size:12px;color:var(--muted);text-align:right">${u.signed === false ? '아직 가입 전' : '명단 일치'}<br><span class="pill ${LST[ls][0]}" style="margin-top:6px">${LST[ls][1]}</span></span></div>`;
-    if (u.signed === false) return head + '<p style="color:var(--muted);font-size:13px">결제만 했고 아직 웹앱에 가입하지 않았어요. 가입 링크 문자를 다시 보내 주세요.</p>';
+    if (u.signed === false) return head + '<p style="color:var(--muted);font-size:13px">결제만 했고 아직 고객 앱에 가입하지 않았어요. 아래에서 서류 등록 안내 알림톡을 보내 주세요.</p>' + msgBox(c);
     const dl = `<dl class="mr-kv"><dt>설문</dt><dd>${esc(summary(c)) || '작성 중'}</dd>${c.a.intro ? `<dt>일 소개</dt><dd>${esc(c.a.intro)}</dd>` : ''}<dt>설문 전체</dt><dd><a href="#" data-mr-open="${c.id}" style="color:var(--accent);font-weight:700">5파트 답변 보기</a></dd></dl>`;
     const ph = u.photos || [];
     const photos = `<div class="mr-sec"><b>사진 ${ph.length}장</b>${live ? `<span class="mr-tg"><button class="mr-sbtn ok ${u.photoState === 'ok' ? 'on' : ''}" data-mr-pst="ok">확인</button><button class="mr-sbtn rej ${u.photoState === 'rej' ? 'on' : ''}" data-mr-pst="rej">반려</button></span>` : u.photoReason ? '<span class="pill p-bad">반려</span>' : ''}</div>
@@ -7004,13 +7085,14 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
   }
   /* ===== 솔라피 알림톡 ===== */
   const SOL_KEY = 'mannam_solapi_v1';
-  const KIND = { submit: '제출완료', fix: '보완요청', ok: '참가확정', eve: '전날안내' };
-  function solCfg(){ return Object.assign({ auto: true, tpl: { submit: '', fix: '', ok: '', eve: '' }, time: '15:00', place: '', way: '', fixDays: 2, fixTime: '18:00', test: '', testOn: false }, read(SOL_KEY) || {}); }
+  const KIND = { invite: '서류등록안내', submit: '제출완료', fix: '보완요청', ok: '참가확정', eve: '전날안내' };
+  function solCfg(){ const c = Object.assign({ auto: true, autoInvite: false, tpl: {}, time: '15:00', place: '', way: '', fixDays: 2, fixTime: '18:00', test: '', testOn: false }, read(SOL_KEY) || {}); c.tpl = Object.assign({ invite: '', submit: '', fix: '', ok: '', eve: '' }, c.tpl || {}); return c; }
   const DOWK = ['일', '월', '화', '수', '목', '금', '토'];
   function krDate(d, hm){ const [h, m] = (hm || '15:00').split(':').map(Number); return `${d.getMonth() + 1}월 ${d.getDate()}일(${DOWK[d.getDay()]}) ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${m ? ' ' + m + '분' : ''}`; }
   function sesDate(ses){ return new Date(ses + 'T00:00:00'); }
   function vars(c, kind){
     const cf = solCfg(); const u = c.u; const v = { '#{이름}': c.name }; const when = krDate(sesDate(c.session), cf.time);
+    if (kind === 'invite'){ v['#{일정}'] = when; const dl = sesDate(c.session); dl.setDate(dl.getDate() - (+cf.fixDays || 0)); v['#{마감}'] = krDate(dl, cf.fixTime); v['#{링크}'] = 'https://marrysalon.nana59688.workers.dev'; }
     if (kind === 'submit'){ v['#{일정}'] = when; const t = new Date(u.submittedAt || Date.now()); v['#{제출시간}'] = krDate(t, `${t.getHours()}:${t.getMinutes()}`).replace(/시 (\d+)분$/, '시 $1분'); }
     if (kind === 'fix'){
       const items = DOCS.filter(([k]) => u.docs && u.docs[k] && u.docs[k].state === 'rej').map(d => d[1]); if (u.photoReason) items.unshift('사진');
@@ -7049,33 +7131,40 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
     if (!quiet || r.error || bad.size) toast(r.error ? '알림톡 실패: ' + r.error : bad.size ? `알림톡 ${who.length - bad.size}명 보냄 · ${bad.size}명 실패` : `알림톡 '${KIND[kind]}' ${who.length}명 보냄${cf.testOn && cf.test ? ' (테스트 번호)' : ''}`);
     renderRotation();
   }
+  /* 서류 등록 안내: 결제 명단에 새로 들어온 사람 (자동 발송을 켰을 때 · 오늘 이후 회차만) */
+  function autoInvite(phones){
+    const cf = solCfg(); if (!cf.autoInvite || !cf.tpl.invite) return; const today = ymd(new Date());
+    const L = all().filter(c => phones.includes(c.id) && c.session >= today && !c.u.signed && !(c.u.msgs || []).some(m => m.kind === 'invite' && m.ok));
+    if (L.length) notify(L, 'invite', true);
+  }
   function msgBox(c){
-    if (c.u.signed === false) return '';
     const L = (c.u.msgs || []).slice().reverse();
     const st = m => m.ok === true ? '<span class="ok">보냄</span>' : m.ok === false ? '<span class="bad">실패</span>' : '<span class="mute">안 보냄</span>';
     const ls = lstage(c.u);
     const btn = (k, t) => `<button data-mr-send="${k}" data-id="${c.id}">${t}</button>`;
     return `<div class="mr-sec" style="margin-top:14px"><b>알림톡</b><small style="color:var(--muted)">${solCfg().auto ? '반려 · 승인 시 자동 발송' : '자동 발송 꺼짐'}</small></div>
       <div class="mr-msg">${L.length ? L.map(m => `<div class="it">${st(m)} ${KIND[m.kind] || m.kind}${m.note ? ` <span style="color:var(--muted)">· ${esc(m.note)}</span>` : ''}<small>${fmtT(m.at)}</small></div>`).join('') : '<span style="color:var(--faint)">아직 보낸 알림톡이 없어요</span>'}
-      <div class="mr-msgb">${c.u.submittedAt ? btn('submit', '제출완료 보내기') : ''}${ls === 'rej' ? btn('fix', '보완요청 다시 보내기') : ''}${ls === 'ok' ? btn('ok', '참가확정 다시 보내기') + btn('eve', '전날안내 보내기') : ''}</div></div>`;
+      <div class="mr-msgb">${!c.u.submittedAt && ls !== 'ok' ? btn('invite', '서류 등록 안내 보내기') : ''}${c.u.submittedAt ? btn('submit', '제출완료 보내기') : ''}${ls === 'rej' ? btn('fix', '보완요청 다시 보내기') : ''}${ls === 'ok' ? btn('ok', '참가확정 다시 보내기') + btn('eve', '전날안내 보내기') : ''}</div></div>`;
   }
   function openSettings(msg){
     const cf = solCfg(); const v = $('mrView'); const val = x => esc(x || '');
     v.innerHTML = `<div class="mr-vb" data-mr-vbg style="align-items:center"><form class="mr-set" id="mrSet" onsubmit="return false">
       <h3>💬 솔라피 알림톡 설정</h3><div style="color:var(--muted)">솔라피에서 승인된 템플릿의 ID(KA01TP…)를 넣으면 반려 · 승인할 때 자동으로 나가요.</div>
+      <label>서류등록안내 템플릿 ID <small>결제 고객에게 · #{이름} #{일정} #{마감} #{링크} · 버튼 링크 https://marrysalon.nana59688.workers.dev</small></label><input type="text" name="invite" value="${val(cf.tpl.invite)}" placeholder="KA01TP...">
+      <label class="ck"><input type="checkbox" name="autoInvite" ${cf.autoInvite ? 'checked' : ''}> 결제 명단에 새로 들어온 사람에게 서류 등록 안내 자동 발송</label>
       <div class="g2"><label>제출완료 템플릿 ID</label><label>보완요청 템플릿 ID</label><input type="text" name="submit" value="${val(cf.tpl.submit)}" placeholder="KA01TP..."><input type="text" name="fix" value="${val(cf.tpl.fix)}" placeholder="KA01TP...">
       <label>참가확정 템플릿 ID</label><label>전날안내 템플릿 ID</label><input type="text" name="ok" value="${val(cf.tpl.ok)}" placeholder="KA01TP..."><input type="text" name="eve" value="${val(cf.tpl.eve)}" placeholder="KA01TP..."></div>
-      <div class="g2"><label>행사 시작 시간 <small>#{일시}</small></label><label>보완 마감 <small>행사 며칠 전 · 몇 시</small></label><input type="text" name="time" value="${val(cf.time)}" placeholder="15:00"><span style="display:flex;gap:6px"><input type="text" name="fixDays" value="${val(String(cf.fixDays))}" style="width:60px"> 일 전 <input type="text" name="fixTime" value="${val(cf.fixTime)}" style="width:80px"></span></div>
+      <div class="g2"><label>행사 시작 시간 <small>#{일시}</small></label><label>서류 · 보완 마감 <small>행사 며칠 전 · 몇 시 · #{마감}</small></label><input type="text" name="time" value="${val(cf.time)}" placeholder="15:00"><span style="display:flex;gap:6px"><input type="text" name="fixDays" value="${val(String(cf.fixDays))}" style="width:60px"> 일 전 <input type="text" name="fixTime" value="${val(cf.fixTime)}" style="width:80px"></span></div>
       <label>장소 <small>#{장소}</small></label><input type="text" name="place" value="${val(cf.place)}" placeholder="예: 만남살롱 강남점 (강남구 ○○로 00, 3층)">
       <label>오시는 길 <small>#{오시는길}</small></label><input type="text" name="way" value="${val(cf.way)}" placeholder="예: 강남역 11번 출구에서 도보 3분">
       <label class="ck"><input type="checkbox" name="auto" ${cf.auto ? 'checked' : ''}> 반려 보내기 · 승인할 때 알림톡 자동 발송</label>
       <label>테스트 번호 <small>켜면 모든 알림톡이 이 번호로만 가요</small></label><span style="display:flex;gap:8px;align-items:center"><input type="tel" name="test" value="${val(cf.test)}" placeholder="010-0000-0000"><label class="ck" style="margin:0;white-space:nowrap"><input type="checkbox" name="testOn" ${cf.testOn ? 'checked' : ''}> 테스트 모드</label></span>
-      <div class="st" id="mrSetSt">${msg || '예시 고객에게는 실제로 보내지 않아요. 테스트 모드를 켜면 예시 고객도 테스트 번호로 받아 볼 수 있어요.'}</div>
+      <div class="st" id="mrSetSt">${msg || '테스트 모드를 켜면 모든 알림톡이 테스트 번호로만 가요. 처음엔 테스트 모드로 받아 보고 끄세요.'}</div>
       <div class="mr-sbar"><button class="btn" data-mr-ping type="button">연결 확인</button><button class="btn" data-mr-vclose type="button">닫기</button><button class="btn primary" data-mr-save type="button">저장</button></div></form></div>`;
     v.hidden = false;
   }
   function saveSettings(){ const f = $('mrSet'); if (!f) return; const g = n => f.elements[n].value.trim();
-    const cf = solCfg(); cf.tpl = { submit: g('submit'), fix: g('fix'), ok: g('ok'), eve: g('eve') };
+    const cf = solCfg(); cf.tpl = { invite: g('invite'), submit: g('submit'), fix: g('fix'), ok: g('ok'), eve: g('eve') }; cf.autoInvite = f.elements.autoInvite.checked;
     Object.assign(cf, { time: /^\d{1,2}:\d{2}$/.test(g('time')) ? g('time') : '15:00', fixDays: Math.max(0, parseInt(g('fixDays')) || 0), fixTime: /^\d{1,2}:\d{2}$/.test(g('fixTime')) ? g('fixTime') : '18:00', place: g('place'), way: g('way'), test: g('test').replace(/[^\d]/g, ''), auto: f.elements.auto.checked, testOn: f.elements.testOn.checked });
     write(SOL_KEY, cf); }
   function reasonText(){ const s = $('mrReason'); if (!s) return REASONS[0]; if (s.value === '__custom'){ const t = $('mrReasonT').value.trim(); return t || null; } return s.value; }
@@ -7166,7 +7255,7 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
   function find(id){ return all().find(x => x.id === id); }
   document.addEventListener('click', e => {
     if (e.target.closest('[data-mr-edit],[data-mr-grip]')) return;
-    const t = e.target.closest('[data-mr-make],[data-mr-resync],[data-mr-reopen],[data-mr-h],[data-mr-copy],[data-mr-pdf],[data-cf-chip],[data-mr-mon],[data-mr-ses],[data-mr-f],[data-mr-sel],[data-mr-pst],[data-mr-final],[data-mr-doc],[data-mr-unapprove],[data-mr-open],[data-mr-close],[data-mr-goreview],[data-mr-img],[data-mr-view],[data-mr-vclose],[data-mr-vz],[data-mr-vpage],[data-mr-send],[data-mr-set],[data-mr-save],[data-mr-ping],[data-mr-eve],[data-cf-tab],[data-cf-reset],[data-cf-xlsx],[data-cf-quick]');
+    const t = e.target.closest('[data-mr-make],[data-mr-resync],[data-mr-reopen],[data-mr-h],[data-mr-copy],[data-mr-pdf],[data-cf-chip],[data-mr-mon],[data-mr-ses],[data-mr-f],[data-mr-sel],[data-mr-pst],[data-mr-final],[data-mr-doc],[data-mr-unapprove],[data-mr-open],[data-mr-close],[data-mr-goreview],[data-mr-img],[data-mr-view],[data-mr-vclose],[data-mr-vz],[data-mr-vpage],[data-mr-send],[data-mr-set],[data-mr-invite],[data-mr-add],[data-mr-save],[data-mr-ping],[data-mr-eve],[data-cf-tab],[data-cf-reset],[data-cf-xlsx],[data-cf-quick]');
     if (!t){ if (e.target.id === 'mrDrawer') $('mrDrawer').hidden = true; return; }
     const d = t.dataset;
     if (d.mrMake !== undefined){ if (window.__mrSend) window.__mrSend({ type:'mrMake', weeks:4 }); return; }
@@ -7180,6 +7269,12 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
     if (d.mrPdf !== undefined){ exportPdf(); return; }
     if (d.mrSel){ RS.sel = d.mrSel; renderRight(); return; }
     if (d.mrImg !== undefined){ openViewer({ title: '사진', name: '사진', kind: 'img', src: t.src }); return; }
+    if (d.mrView && (d.mrView.split('|')[2] != null || (find(d.mrView.split('|')[0]) || {}).src === 'srv')){ const [id, k, i0] = d.mrView.split('|'); const c = find(id); const f = c && c.u.docs[k]; if (!f) return; const dc = DOCS.find(x => x[0] === k);
+      const i = Math.min(+i0 || 0, f.files.length - 1); const fl = f.files[i]; const isPdf = /pdf$/i.test(fl.type || '') || /\.pdf$/i.test(fl.name || '') || /\.pdf$/i.test(fl.path || '');
+      toast('파일 여는 중…');
+      srvFileUrl(fl.path).then(url => fetch(url)).then(r => r.blob()).then(bl => { const bu = URL.createObjectURL(bl);
+        openViewer({ title: (dc ? dc[1] : '서류') + ' · ' + c.name, name: fl.name, kind: isPdf ? 'pdf' : 'img', src: bu, files: f.files.length > 1 ? f.files : null, fi: i, id, k, live: lstage(c.u) === 'wait', st: f.state || 'up' }); })
+        .catch(() => toast('파일을 열지 못했어요')); return; }
     if (d.mrView){ const [id, k] = d.mrView.split('|'); const c = find(id); const f = c && c.u.docs[k]; if (!f) return; const dc = DOCS.find(x => x[0] === k);
       const sm = f.sample && SAMPLES[f.sample];
       openViewer({ title: (dc ? dc[1] : '서류') + ' · ' + c.name, name: f.name, kind: sm ? (sm.type === 'application/pdf' ? 'pdf' : 'img') : 'none', src: sm ? sm.data : '', files: f.files, id, k, live: lstage(c.u) === 'wait', st: f.state || 'up' }); return; }
@@ -7193,10 +7288,14 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
         Object.values(u.docs || {}).forEach(f => { if (f.state === 'rej') f.reason = r; });
         if (u.photoState === 'rej'){ u.photoReason = r; u.photoState = undefined; }
         u.status = 'rejected'; u.rejectedAt = Date.now(); saveC(c); toast(c.name + ' 님에게 반려를 보냈어요'); if (solCfg().auto) notify([c], 'fix', true); }
-      else { u.status = 'approved'; u.approvedAt = Date.now(); delete u.photoReason; u.photoState = 'ok'; saveC(c); toast(c.name + ' 님 참가확정했어요'); if (solCfg().auto) notify([c], 'ok', true); }
+      else { const cf0 = solCfg(); u.status = 'approved'; u.approvedAt = Date.now(); delete u.photoReason; u.photoState = 'ok'; u.event = { when: krDate(sesDate(c.session), cf0.time), place: cf0.place || '', way: cf0.way || '' }; saveC(c); toast(c.name + ' 님 참가확정했어요'); if (solCfg().auto) notify([c], 'ok', true); }
       renderRotation(); return; }
     if (d.mrSend){ const c = find(d.id); if (!c) return; if (!confirm(`${c.name} 님에게 '${KIND[d.mrSend]}' 알림톡을 보낼까요?`)) return; notify([c], d.mrSend); return; }
     if (d.mrSet !== undefined){ openSettings(); return; }
+    if (d.mrAdd !== undefined){ addManual(); return; }
+    if (d.mrInvite !== undefined){ const L = all().filter(c => c.session === RS.ses && c.stage !== 'gone' && !c.u.signed && !(c.u.msgs || []).some(m => m.kind === 'invite' && m.ok));
+      if (!L.length){ toast('이 회차에 안내를 보낼 사람이 없어요 (모두 가입했거나 이미 보냄)'); return; }
+      if (!confirm(`${md(RS.ses)} 회차 결제 명단 중 아직 가입하지 않은 ${L.length}명에게 '서류 등록 안내' 알림톡을 보낼까요?\n\n${L.map(c => c.name).join(', ')}`)) return; notify(L, 'invite'); return; }
     if (d.mrSave !== undefined){ saveSettings(); closeViewer(); toast('알림톡 설정을 저장했어요'); renderRotation(); return; }
     if (d.mrPing !== undefined){ saveSettings(); const st = $('mrSetSt'); st.textContent = '확인 중…';
       invoke({ action: 'ping' }).then(r => { st.innerHTML = r.ok ? `✅ 솔라피 연결됨 · 잔액 ${esc(String((r.result && (r.result.balance ?? r.result.point)) ?? '-'))}원${r.pfId ? ' · 카카오 채널 연결됨' : ' · ⚠ SOLAPI_PFID(카카오 채널)가 아직 없어요'}` : '❌ ' + esc(r.error || ('응답 ' + r.status)); }); return; }
@@ -7218,11 +7317,12 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
   function openViewer(o){
     const v = $('mrView'); if (vURL){ URL.revokeObjectURL(vURL); vURL = null; }
     let body = '', open = '';
-    if (o.kind === 'pdf'){ vURL = URL.createObjectURL(b64Blob(o.src)); body = `<iframe src="${vURL}#view=FitH" title="${esc(o.name)}"></iframe>`; open = `<a href="${vURL}" target="_blank" rel="noopener">새 창</a><a href="${vURL}" download="${esc(o.name)}">내려받기</a>`; }
-    else if (o.kind === 'img'){ body = `<img src="${o.src}" alt="${esc(o.name)}" data-mr-vz title="누르면 확대 / 축소">`; open = o.src.startsWith('data:image/svg') ? '' : `<a href="${o.src}" download="${esc(o.name)}">내려받기</a>`; }
+    if (o.kind === 'pdf'){ vURL = o.src.startsWith('blob:') ? o.src : URL.createObjectURL(b64Blob(o.src)); body = `<iframe src="${vURL}#view=FitH" title="${esc(o.name)}"></iframe>`; open = `<a href="${vURL}" target="_blank" rel="noopener">새 창</a><a href="${vURL}" download="${esc(o.name)}">내려받기</a>`; }
+    else if (o.kind === 'img'){ if (o.src.startsWith('blob:')) vURL = o.src; body = `<img src="${o.src}" alt="${esc(o.name)}" data-mr-vz title="누르면 확대 / 축소">`; open = o.src.startsWith('data:image/svg') ? '' : `<a href="${o.src}" download="${esc(o.name)}">내려받기</a>`; }
     else body = `<div class="none"><b style="display:block;color:var(--ink,inherit);font-size:15px;margin-bottom:6px">${esc(o.files ? o.files.map(x => x.name).join(', ') : o.name)}</b>예시 고객이라 파일 원본이 없어요.<br>서버를 연결하면 고객이 올린 PDF · JPG가 여기 그대로 열려요.<br><small>샘플은 윤재현(010-5535-0417)의 재직 · 혼인관계 · 소득 서류에서 볼 수 있어요.</small></div>`;
     const tg = o.live && o.id ? `<button class="ok ${o.st === 'ok' ? 'on' : ''}" data-mr-doc="ok" data-id="${o.id}" data-k="${o.k}">확인</button><button class="rej ${o.st === 'rej' ? 'on' : ''}" data-mr-doc="rej" data-id="${o.id}" data-k="${o.k}">반려</button>` : '';
-    v.innerHTML = `<div class="mr-vh"><b>${esc(o.title)}</b><span class="tag">${o.kind === 'pdf' ? 'PDF' : o.kind === 'img' ? (o.name.split('.').pop() || 'IMG').toUpperCase() : '파일 없음'}</span><small style="color:var(--muted)">${esc(o.name)}</small><span class="sp"></span>${tg}${open}<button data-mr-vclose>닫기 ✕</button></div><div class="mr-vb" data-mr-vbg>${body}</div>`;
+    const pick = o.files && o.id ? `<span style="display:flex;gap:4px;flex-wrap:wrap">${o.files.map((x, j) => `<button data-mr-view="${o.id}|${o.k}|${j}" ${j === o.fi ? 'style="background:var(--accent);color:#fff"' : ''} title="${esc(x.name)}">${j + 1}</button>`).join('')}</span>` : '';
+    v.innerHTML = `<div class="mr-vh"><b>${esc(o.title)}</b>${pick}<span class="tag">${o.kind === 'pdf' ? 'PDF' : o.kind === 'img' ? (o.name.split('.').pop() || 'IMG').toUpperCase() : '파일 없음'}</span><small style="color:var(--muted)">${esc(o.name)}</small><span class="sp"></span>${tg}${open}<button data-mr-vclose>닫기 ✕</button></div><div class="mr-vb" data-mr-vbg>${body}</div>`;
     v.hidden = false;
   }
   function closeViewer(){ const v = $('mrView'); v.hidden = true; v.innerHTML = ''; if (vURL){ URL.revokeObjectURL(vURL); vURL = null; } }
@@ -7280,7 +7380,7 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
   window.addEventListener('storage', e => { if (e.key === WEB_KEY || e.key === DEMO_KEY || e.key === NT_KEY) ntRender(); });
   setInterval(ntRender, 30000); setTimeout(ntRender, 800);
   window.__mrPageClosed = () => { if (document.body.dataset.view !== 'rotation' || RS.closed) return; RS.closed = true; RS.opened = null; renderRotation(); };
-  window.__mrShow = v => { if (v === 'rotation'){ RS.opened = null; renderRotation(); if (window.__mrSend) window.__mrSend({ type:'mrList' }); } else renderCustomers(); };
+  window.__mrShow = v => { if (Date.now() - SRV.at > 10000) loadSrv(); if (v === 'rotation'){ RS.opened = null; renderRotation(); if (window.__mrSend) window.__mrSend({ type:'mrList' }); } else renderCustomers(); };
 })();
 </script>
 <!-- ▲ 메리지 로테이션 + 고객관리 끝 ▲ -->

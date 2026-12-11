@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5B47C9">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="매리살롱">
+<title>매리살롱 로테이션 소개팅</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --primary:#5B47C9; --primary-dark:#4535A8; --primary-soft:#ECE8FF; --primary-tint:#F8F7FF;
+  --ink:#1E1E24; --ink-2:#3A3A44; --muted:#5F5F6B; --line:#ECEBF2; --line-2:#DCDBE4;
+  --bg:#F6F5FA; --card:#FFFFFF; --ok:#1F6B3A; --ok-bg:#E5F4E4; --err:#B3261E; --err-bg:#FBEBEB;
+  --warn:#6B4A06; --warn-bg:#FFF4DE; --yellow:#FFD43B; --night:#1E1B3A; --kakao:#FEE500;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#E9E7F2;color:var(--ink);font-family:'Noto Sans KR',-apple-system,BlinkMacSystemFont,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font-family:inherit;font-size:16px;color:inherit}
+a{color:var(--primary)}
+#app{max-width:480px;min-height:100vh;min-height:100dvh;margin:0 auto;background:var(--card);display:flex;flex-direction:column;position:relative}
+.screen{flex:1;display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+.bg-soft{background:var(--bg)}
+.top{display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 8px;margin-top:env(safe-area-inset-top)}
+.icon-btn{width:44px;height:44px;border:none;background:none;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink);border-radius:12px}
+.icon-btn:active{background:var(--line)}
+.step{font-size:12px;font-weight:700;color:var(--muted);padding-right:12px}
+.bar{height:4px;background:#E4E2EC;margin:0 24px;border-radius:2px;overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--primary);border-radius:2px;transition:width .3s}
+.body{flex:1;padding:24px;display:flex;flex-direction:column;gap:18px}
+.foot{padding:12px 24px calc(24px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;position:sticky;bottom:0;background:#fff;box-shadow:0 -8px 16px -8px rgba(30,27,58,.06)}
+.bg-soft .foot{background:var(--bg)}
+h1{margin:0;font-size:24px;line-height:1.4;font-weight:800;letter-spacing:-.5px;white-space:pre-line}
+.lead{margin:0;font-size:14px;line-height:1.6;color:var(--muted)}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;height:56px;border-radius:14px;border:none;background:var(--primary);color:#fff;font-size:17px;font-weight:700;cursor:pointer;text-decoration:none;transition:background .15s}
+.btn:active{background:var(--primary-dark)}
+.btn[disabled]{background:#E4E2EC;color:#9C9AAA;cursor:default}
+.btn.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--line-2)}
+.btn.kakao{background:var(--kakao);color:#191919;height:52px;font-size:15px;font-weight:800}
+.btn.small{height:44px;font-size:14px;border-radius:12px}
+.link{background:none;border:none;color:var(--primary);font-weight:700;font-size:14px;cursor:pointer;padding:8px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field>span{font-size:13px;font-weight:700;color:var(--ink-2)}
+.input{height:52px;border-radius:12px;border:1.5px solid var(--line-2);padding:0 14px;background:#fff;width:100%}
+.input:focus,textarea:focus,select:focus{outline:none;border-color:var(--primary)}
+textarea.input{height:auto;min-height:150px;padding:14px;line-height:1.6;resize:vertical}
+.msg{font-size:12px;font-weight:700;min-height:16px}
+.msg.ok{color:var(--ok)}.msg.err{color:var(--err)}.msg.hint{color:var(--muted);font-weight:500}
+.card{background:#fff;border-radius:16px;border:1px solid var(--line);padding:16px}
+.chip{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:800;white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}.chip.err{background:var(--err-bg);color:#8A1C1C}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.p{background:var(--primary-soft);color:var(--primary-dark)}.chip.n{background:#F3F2F7;color:var(--muted)}
+.opts{display:flex;flex-direction:column;gap:10px}
+.opt{min-height:56px;padding:14px 16px;border-radius:14px;border:1.5px solid var(--line-2);background:#fff;text-align:left;font-size:16px;font-weight:600;cursor:pointer;display:flex;align-items:center;gap:12px;line-height:1.4}
+.opt.on{border-color:var(--primary);background:var(--primary-tint);color:var(--primary-dark);font-weight:800}
+.opt .dot{width:20px;height:20px;border-radius:10px;border:2px solid #C9C6D6;flex-shrink:0}
+.opt.on .dot{border:6px solid var(--primary)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips .c{padding:10px 14px;border-radius:999px;border:1.5px solid var(--line-2);background:#fff;font-size:15px;font-weight:600;cursor:pointer}
+.chips .c.on{border-color:var(--primary);background:var(--primary);color:#fff}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.grid4 button{height:52px;border-radius:12px;border:1.5px solid var(--line-2);background:#fff;font-weight:800;font-size:15px;cursor:pointer}
+.grid4 button.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.badge{padding:3px 8px;border-radius:6px;font-size:12px;font-weight:700;background:var(--primary-soft);color:var(--primary-dark)}
+.badge.n{background:#F0EFEC;color:#3E3E48}.badge.dark{background:var(--ink);color:#fff}
+.groupT{font-size:13px;font-weight:800;color:var(--muted);margin:6px 0 2px}
+.row{display:flex;align-items:center;gap:12px}
+.list{background:#fff;border-radius:18px;overflow:hidden;border:1px solid var(--line)}
+.li{display:flex;align-items:center;gap:14px;min-height:66px;padding:10px 16px;border:none;border-bottom:1px solid #F0EFF5;background:#fff;width:100%;text-align:left;cursor:pointer;color:var(--ink)}
+.li:last-child{border-bottom:none}
+.li .ic{width:36px;height:36px;border-radius:10px;background:#F3F2F7;display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--primary-dark)}
+.li b{display:block;font-size:16px}.li small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.li .grow{flex:1;min-width:0}
+.num{width:32px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;flex-shrink:0;background:#F3F2F7;color:var(--muted)}
+.num.done{background:var(--primary);color:#fff}.num.mid{background:var(--primary-soft);color:var(--primary-dark);border:2px solid var(--primary)}
+.photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ph{position:relative;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:#F8F7FF}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph .x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:14px;border:none;background:rgba(30,30,36,.7);color:#fff;font-size:16px;cursor:pointer;line-height:1}
+.ph .main{position:absolute;left:6px;bottom:6px;padding:2px 7px;border-radius:6px;background:var(--primary);color:#fff;font-size:11px;font-weight:800}
+.ph label{position:absolute;inset:0;border:1.5px dashed #B9B6C8;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;color:var(--primary-dark);font-size:12px;font-weight:700}
+.note{padding:14px 16px;border-radius:14px;background:var(--bg);font-size:13px;line-height:1.6;color:var(--ink-2)}
+.alert{display:flex;gap:10px;padding:12px 14px;border-radius:12px;background:var(--err-bg);color:#8A1C1C;font-size:13px;line-height:1.55}
+.hero{background:linear-gradient(160deg,var(--primary),#8D7FE0);color:#fff;padding:calc(48px + env(safe-area-inset-top)) 24px 28px;display:flex;flex-direction:column;gap:10px}
+.kv{display:grid;grid-template-columns:64px minmax(0,1fr);row-gap:8px;font-size:14px}
+.kv span:nth-child(odd){color:var(--muted)}.kv span:nth-child(even){font-weight:700}
+.night{background:var(--night);color:#fff}
+.confirm{text-align:center;padding:12px 0 4px;color:var(--ink)}
+.confirm b{display:block;font-size:46px;font-weight:800;letter-spacing:2px}
+.confirm small{display:block;font-size:13px;font-weight:700;margin-top:4px;color:#5A4500}
+.toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(30,30,36,.92);color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;font-weight:700;z-index:50;max-width:90%;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.demo{font-size:12px;color:var(--muted);text-align:center;line-height:1.6}
+.admin-wrap{padding:20px;display:flex;flex-direction:column;gap:12px}
+.pill{position:absolute;top:calc(12px + env(safe-area-inset-top));right:16px;padding:8px 12px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.night .pill{background:rgba(255,255,255,.12);border:none;color:#fff}
+.check{flex-shrink:0;width:26px;height:26px;border-radius:8px;border:1.5px solid #C9C6D6;background:#fff;color:transparent;font-weight:800;font-size:14px;cursor:pointer;padding:0}
+.check.on{border:none;background:var(--primary);color:#fff}
+.psec{display:flex;flex-direction:column;gap:10px;padding:22px 0 4px;border-top:1px solid #F0EFF5;margin-top:14px}
+.psec h2{margin:0;font-size:17px;font-weight:800}
+.ptext{margin:0;font-size:15px;line-height:1.7;color:var(--ink-2);white-space:pre-line}
+.plist{display:flex;flex-direction:column;font-size:15px}.plist>*{padding:11px 0;border-bottom:1px solid #F0EFF5}.plist>*:last-child{border-bottom:none}
+.edit{display:inline-flex;align-items:center;gap:4px;padding:7px 11px;border-radius:999px;border:1.5px solid var(--primary);background:#fff;color:var(--primary-dark);font-size:13px;font-weight:800;cursor:pointer;white-space:nowrap;flex-shrink:0}
+.edit.solid{background:var(--primary);color:#fff;border:none;box-shadow:0 4px 12px rgba(30,27,58,.25)}
+.psec .row .edit+.edit{margin-left:-2px}
+.pimg{position:relative;width:100%;border-radius:14px;overflow:hidden;background:#EFEEF4;margin-top:14px}
+.pimg img{width:100%;height:100%;object-fit:cover;display:block}
+.pimg .cap{position:absolute;left:0;right:0;bottom:0;padding:10px;background:rgba(255,255,255,.88);font-size:13px;text-align:center;color:var(--ink-2)}
+.hscroll{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.tcard{flex:0 0 72%;scroll-snap-align:start;background:var(--bg);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.tcard small{font-size:13px;color:var(--muted);line-height:1.5}
+.fgroup{font-size:13px;font-weight:800;color:var(--primary-dark);padding:22px 0 6px;border-bottom:1px solid var(--line)}.fgroup small{color:var(--muted);font-weight:600;margin-left:4px}
+.frow{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:10px 0;border:none;border-bottom:1px solid #F3F2F7;background:none;text-align:left;cursor:pointer;color:var(--ink);font-size:16px}
+.frow[disabled]{cursor:default;color:var(--ink)}
+.frow.col{flex-wrap:wrap}.frow.col .fv{flex-basis:100%;white-space:normal;font-size:14px;line-height:1.6;color:var(--ink-2);background:var(--bg);border-radius:12px;padding:12px 14px;order:3}.frow.col .fv.empty{color:#B1AFBD}
+.fl{flex:0 0 112px;font-weight:600;font-size:15px}
+.fv{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fv.empty{color:#B1AFBD}
+.fch{color:#B1AFBD;font-size:20px;flex-shrink:0}
+.vbtn{flex-shrink:0;height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line-2);background:#fff;font-size:13px;font-weight:700;color:var(--ink-2);cursor:pointer}
+@media (min-width:481px){#app{box-shadow:0 0 0 1px var(--line),0 10px 40px rgba(30,27,58,.08)}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+/* ───────── 서버 (Supabase Edge Function 'marry') ───────── */
+const API = 'https://jhgtzkckrejluxfpausw.supabase.co/functions/v1/marry';
+const TOKEN_KEY = 'marry_token_v1';
+async function api(action, body) {
+  const t = localStorage.getItem(TOKEN_KEY);
+  let r, j;
+  try { r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action, token: t || undefined }, body || {})) }); j = await r.json(); }
+  catch (e) { return { ok: false, code: 'net', error: '인터넷 연결을 확인해 주세요' }; }
+  if (j && j.code === 'auth') { localStorage.removeItem(TOKEN_KEY); ME = null; }
+  return j || { ok: false, error: '응답이 없어요' };
+}
+const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+function sesLabel(s) { if (!s) return '참가 회차'; const d = new Date(s + 'T00:00:00'); return (d.getMonth() + 1) + '.' + d.getDate() + '(' + DOW[d.getDay()] + ')'; }
+function EV() {
+  const u = me(); const s = u && u.pay && u.pay.session; const e = (u && u.event) || {};
+  return { short: sesLabel(s) + ' 강남', date: e.when || (sesLabel(s) + ' 오후 3시'), place: e.place || '참가확정 뒤 알려 드려요' };
+}
+function docSummary(f) { f.name = f.files.length > 1 ? f.files[0].name + ' 외 ' + (f.files.length - 1) + '개' : f.files[0].name; return f; }
+const DOCS = [
+  { key: 'work', name: '재직 확인', req: true, doc: '건강보험 자격득실 확인서', accepts: '재직증명서도 받아요', link: 'https://digitaldocs.kakao.com/' },
+  { key: 'marriage', name: '혼인관계', req: true, doc: '혼인관계증명서', accepts: '상세 증명서로 올려 주세요', link: 'https://digitaldocs.kakao.com/' },
+  { key: 'income', name: '소득 확인', req: true, doc: '소득금액증명원', accepts: '원천징수영수증도 받아요', link: 'https://digitaldocs.kakao.com/' },
+  { key: 'edu', name: '학력 확인', req: true, doc: '졸업증명서', accepts: '최종 학교 기준이에요', link: 'https://digitaldocs.kakao.com/' },
+  { key: 'license', name: '전문직 라이센스', req: false, doc: '자격증 · 면허증 사본', accepts: '의사 · 변호사 · 회계사 · 세무사 등 해당하는 분만 올려 주세요' },
+  { key: 'asset', name: '자산 확인', req: true, multi: true, doc: '예금 · 부동산 · 주식 등', accepts: '예금 잔액증명서, 부동산 등기부등본, 주식 잔고증명 등 여러 파일을 올릴 수 있어요 (최대 10개)' }
+];
+const SIDO = ['서울특별시','경기도','인천광역시','부산광역시','대구광역시','광주광역시','대전광역시','울산광역시','세종특별자치시','강원특별자치도','충청북도','충청남도','전북특별자치도','전라남도','경상북도','경상남도','제주특별자치도'];
+const KW = ['다정한','차분한','유쾌한','솔직한','꼼꼼한','긍정적인','배려심 있는','책임감 있는','잘 웃는','열정적인','여유로운','성실한'];
+const MBTI = ['ISTJ','ISFJ','INFJ','INTJ','ISTP','ISFP','INFP','INTP','ESTP','ESFP','ENFP','ENTP','ESTJ','ESFJ','ENFJ','ENTJ'];
+
+/* ───────── 설문 (온라인 소개팅과 같은 5파트 · 로테이션에선 이메일 · 회사 인증 · 사진 문항 제외) ───────── */
+const PARTS = [
+  { id: 'basic', name: '기본정보', sub: '키 · 지역 · 직업 · 학력 · 종교 · 흡연 등', qs: [
+    { id: 'name', label: '이름', type: 'short', field: '이름', title: '성함을 알려 주세요', badges: ['필수'], help: '신분증에 적힌 이름 그대로 적어 주세요. 현장에서 신분증과 대조해요.', placeholder: '예: 홍길동', max: 10 },
+    { id: 'birthYear', label: '출생연도', type: 'number', field: '출생연도', title: '몇 년생인지 알려 주세요', badges: ['필수'], help: '태어난 해를 4자리로 적어 주세요. 나이는 자동으로 계산돼요.', min: 1960, max: new Date().getFullYear() - 19, unit: '년생', placeholder: '예: 1992', ageHint: true },
+    { id: 'height', label: '키', type: 'number', title: '키를 알려주세요', badges: ['필수'], help: '140~210cm', min: 140, max: 210, unit: 'cm' },
+    { id: 'region', label: '지역', type: 'region', title: '어디에 살고 있나요?', badges: ['필수'] },
+    { id: 'jobType', label: '직장 유형', type: 'single', title: '어떤 곳에서 일하나요?', badges: ['필수'], opts: ['대기업','중견기업','중소기업','공기업 · 공공기관','공무원','전문직','외국계','스타트업','사업','프리랜서','기타'] },
+    { id: 'company', type: 'short', label: '직장명', field: '직장명', title: '직장명을 알려 주세요', badges: ['필수','비공개'], help: '다른 참가자에게 공개되지 않아요. 같은 회사 분과 마주 앉지 않게 배치할 때 써요. 재직 서류와 대조해요.', placeholder: '예: ○○전자', max: 30 },
+    { id: 'job', type: 'short', label: '하는 일', field: '직무', title: '하는 일을\n짧게 적어 주세요', badges: ['필수'], help: '예: 프로덕트 디자이너, 초등교사', max: 20 },
+    { id: 'edu', type: 'single', label: '학력', title: '최종 학력은?', badges: ['필수'], opts: ['고등학교 졸업','전문대 졸업','4년제 대학 졸업','석사','박사'] },
+    { id: 'school', type: 'schools', label: '학교', title: '학교 이름을\n알려 주세요', badges: ['필수'], help: '대학원은 다녔을 때만 적어 주세요. 학력 서류와 대조해요.', show: a => a.edu && a.edu !== '고등학교 졸업' },
+    { id: 'income', label: '연봉', type: 'single', title: '연봉은 어느 정도인가요?', badges: ['선택','비공개'], optional: true, help: '운영팀만 참고해요.', opts: ['3천만 원 미만','3천~5천만 원','5천~7천만 원','7천만~1억 원','1억 원 이상','답하지 않을게요'] },
+    { id: 'religion', label: '종교', type: 'single', title: '종교가 있나요?', badges: ['필수'], opts: ['없음','기독교','천주교','불교','기타','답하지 않을게요'] },
+    { id: 'politics', label: '정치 성향', type: 'single', title: '정치 성향은?', badges: ['선택'], optional: true, opts: ['진보','중도','보수','관심 없음','답하지 않을게요'] },
+    { id: 'smoke', label: '흡연', type: 'single', title: '흡연은?', badges: ['필수'], opts: ['절대 안 피움','금연 중','가끔','피움'] },
+    { id: 'drink', label: '음주', type: 'single', title: '음주는?', badges: ['필수'], opts: ['안 마심','사회적 음주','자주 즐김'] },
+    { id: 'marital', label: '혼인 이력', type: 'single', title: '혼인 이력은?', badges: ['필수'], help: '혼인관계증명서로 확인해요. 이번 행사는 초혼인 분만 참가할 수 있어요.', opts: ['초혼','재혼'], block: '재혼' },
+    { id: 'intro', label: '일 소개', type: 'text', title: '지금 하고 있는 일에\n대해 알려주세요', badges: ['필수','서술형'], help: '10~300자 · 운영팀만 봐요.', min: 10, max: 300 }
+  ]},
+  { id: 'mbti', name: 'MBTI', sub: '직접 고르기 또는 간이 테스트 12문항', qs: [
+    { id: 'mbti', label: 'MBTI', type: 'mbti', title: 'MBTI를 알려주세요', badges: ['필수'], help: "잘 모르겠다면 아래 '간이 테스트로 찾기'를 눌러요." }
+  ].concat([
+    ['EI','쉬는 날 에너지를\n채우는 방법은?','사람을 만난다','혼자 쉰다'],
+    ['EI','처음 만난 자리에서\n나는?','먼저 말을 건다','상대가 말을 걸어주길 기다린다'],
+    ['EI','즐거운 데이트가\n끝나면?','아쉬워서 더 놀고 싶다','즐거웠지만 이제 쉬고 싶다'],
+    ['SN','여행을 고를 때\n더 중요한 것은?','맛집 · 동선 같은 구체적인 정보','그곳의 분위기와 새로운 경험'],
+    ['SN','더 좋아하는\n대화 주제는?','오늘 있었던 일','미래나 상상 이야기'],
+    ['SN','설명을 들을 때\n나는?','예시와 사실이 있어야 이해된다','큰 그림부터 알고 싶다'],
+    ['TF','연인이 고민을\n털어놓으면?','해결 방법을 같이 찾는다','먼저 마음을 공감해 준다'],
+    ['TF','선물을 고를 때\n기준은?','실용성','의미와 감동'],
+    ['TF','다툴 때 더\n중요한 것은?','무엇이 맞는지','서로의 감정'],
+    ['JP','데이트 약속은?','미리 계획한다','그날 기분에 따라 정한다'],
+    ['JP','여행 짐은?','전날 목록을 보며 싼다','출발 직전에 싼다'],
+    ['JP','예상 못 한 일정 변경이\n생기면?','불편하다','괜찮다, 오히려 재밌다']
+  ].map(([axis, title, a, b], i) => ({ id: 'mt' + (i + 1), axis, type: 'single', title, badges: ['간이 테스트 ' + (i + 1) + ' / 12'], opts: [a, b], show: ans => ans.mbti === 'TEST' })))},
+  { id: 'taste', name: '취향', sub: '데이트 · 여가 · 음식 12문항', qs: [
+    { id: 'interests', label: '관심사', type: 'groups', title: '요즘 관심 있는 것은?', badges: ['필수','복수 선택'], help: '3~8개', min: 3, max: 8,
+      groups: [['운동',['헬스','러닝','등산','수영','요가 · 필라테스','골프','테니스']],['문화',['영화','전시','공연 · 뮤지컬','독서','음악']],['생활',['요리','홈카페','맛집 탐방','와인','인테리어']],['여가 · 배움',['여행','캠핑','드라이브','사진','외국어','공예','재테크']],['반려',['강아지','고양이']]] },
+    { id: 'dayoff', label: '쉬는 날', type: 'single', title: '쉬는 날에는\n주로 무엇을 하나요?', badges: ['필수'], opts: ['집에서 휴식','가까운 곳 산책 · 카페','밖에서 활동적으로','약속 · 모임'] },
+    { id: 'date', label: '좋아하는 데이트', type: 'multi', title: '좋아하는 데이트는?', badges: ['필수','복수 선택'], help: '최대 3개', min: 1, max: 3, opts: ['맛집','카페','산책 · 한강','전시 · 공연','영화','액티비티','드라이브','집 데이트','여행'] },
+    { id: 'food', label: '좋아하는 음식', type: 'multi', title: '좋아하는 음식은?', badges: ['필수','복수 선택'], min: 1, max: 8, opts: ['한식','일식','중식','양식','동남아','분식','디저트','가리지 않음'] },
+    { id: 'travel', label: '여행 스타일', type: 'single', title: '여행 스타일은?', badges: ['필수'], opts: ['꼼꼼한 계획형','즉흥형','쉬는 휴양형','많이 보는 관광형'] },
+    { id: 'pet', label: '반려동물', type: 'single', title: '반려동물은?', badges: ['필수'], opts: ['키우고 있음 (강아지)','키우고 있음 (고양이)','키우고 있음 (기타)','좋아하지만 없음','키우기 어려움'] },
+    { id: 'contact', label: '연락 빈도', type: 'single', title: '연인과 연락은\n얼마나 자주?', badges: ['필수'], opts: ['수시로','하루 몇 번','하루 한 번 통화','필요할 때만'] },
+    { id: 'meet', label: '만남 빈도', type: 'single', title: '연인과는 얼마나\n자주 만나고 싶나요?', badges: ['필수'], opts: ['거의 매일','주 2~3회','주 1회','상황에 따라'] },
+    { id: 'anniv', label: '기념일', type: 'single', title: '기념일은?', badges: ['필수'], opts: ['꼭 챙긴다','적당히 챙긴다','크게 중요하지 않다'] },
+    { id: 'pay', label: '데이트 비용', type: 'single', title: '데이트 비용은?', badges: ['필수'], opts: ['번갈아 낸다','더치페이','데이트 통장','여유 있는 사람이','상관없음'] },
+    { id: 'workout', label: '운동', type: 'single', title: '운동은 얼마나 하나요?', badges: ['필수'], opts: ['주 3회 이상','주 1~2회','가끔','거의 안 함'] },
+    { id: 'chrono', label: '생활 패턴', type: 'single', title: '나는 어느 쪽?', badges: ['필수'], opts: ['아침형','저녁형','그때그때 다름'] }
+  ]},
+  { id: 'marriage', name: '결혼관', sub: '결혼 시기 · 자녀 · 가사 · 경제관 11문항', qs: [
+    { id: 'when', label: '결혼 시기', type: 'single', title: '결혼은 언제쯤\n하고 싶나요?', badges: ['필수'], opts: ['1년 이내','1~2년 안에','좋은 사람을 만나면 언제든'] },
+    { id: 'ready', label: '결혼 준비', type: 'multi', title: '결혼을 위해\n준비된 것은?', badges: ['필수','비공개','복수 선택'], min: 1, max: 5, opts: ['안정적인 직장','결혼 자금 모으는 중','주거 계획 있음','부모님께 말씀드림','아직 없음'] },
+    { id: 'child', label: '자녀 계획', type: 'single', title: '자녀 계획은?', badges: ['필수'], opts: ['원함','원하지 않음','아직 모르겠음','상대와 상의'] },
+    { id: 'workAfter', label: '결혼 후 일', type: 'single', title: '결혼 후 일은?', badges: ['필수'], opts: ['둘 다 계속','상황에 따라','한 사람은 가정에 집중'] },
+    { id: 'chores', label: '집안일', type: 'single', title: '집안일은\n어떻게 나눌까요?', badges: ['필수'], opts: ['반반','잘하는 사람이','시간 여유 있는 사람이'] },
+    { id: 'money', label: '돈 관리', type: 'single', title: '돈 관리는?', badges: ['필수'], opts: ['공동 관리','각자 관리 + 공동 생활비','한 사람이 관리'] },
+    { id: 'parents', label: '양가 부모님', type: 'single', title: '양가 부모님과는?', badges: ['필수'], opts: ['자주 왕래','적당한 거리','독립적으로'] },
+    { id: 'live', label: '살고 싶은 곳', type: 'single', title: '결혼 후 살고 싶은 곳은?', badges: ['필수'], opts: ['서울','수도권','지방','상관없음'] },
+    { id: 'wedding', label: '결혼식', type: 'single', title: '결혼식은?', badges: ['필수'], opts: ['격식 있는 예식','스몰웨딩','생략해도 됨','상대와 상의'] },
+    { id: 'partnerRel', label: '상대 종교', type: 'single', title: '상대의 종교는?', badges: ['필수','비공개'], opts: ['같아야 함','무교면 좋음','상관없음'] },
+    { id: 'marriageIs', label: '내가 생각하는 결혼', type: 'text', title: '내가 생각하는\n결혼이란?', badges: ['필수','서술형'], help: '10~300자', min: 10, max: 300 }
+  ]},
+  { id: 'love', name: '연애관 · 성향', sub: '갈등 해결 · 애정 표현 · 키워드 8문항', qs: [
+    { id: 'conflict', label: '갈등 해소', type: 'single', title: '싸운 후, 갈등을\n해소하는 방법은?', badges: ['필수'], opts: ['바로 대화로 푼다','시간을 갖고 대화한다','상황에 따라 유동적으로'], extra: { id: 'conflictNote', placeholder: '한마디 덧붙이기 (선택 · 100자)', max: 100 } },
+    { id: 'upset', label: '서운할 때', type: 'single', title: '서운한 게 있을 때는?', badges: ['필수'], opts: ['바로 말한다','돌려서 말한다','참는 편이다'] },
+    { id: 'affection', label: '애정 표현', type: 'multi', title: '애정 표현은 주로?', badges: ['필수','복수 선택'], help: '최대 2개', min: 1, max: 2, opts: ['다정한 말','스킨십','선물','함께하는 시간','챙겨주는 행동'] },
+    { id: 'alone', label: '혼자만의 시간', type: 'single', title: '혼자만의 시간은?', badges: ['필수'], opts: ['꼭 필요하다','적당히 필요하다','거의 필요 없다'] },
+    { id: 'friend', label: '연인의 이성 친구', type: 'single', title: '연인의 이성 친구는?', badges: ['필수'], opts: ['괜찮다','둘이 만나는 건 불편하다','없었으면 좋겠다'] },
+    { id: 'decide', label: '중요한 결정', type: 'single', title: '중요한 결정을\n할 때는?', badges: ['필수'], opts: ['내가 이끄는 편','상대에게 맞추는 편','함께 의논하는 편'] },
+    { id: 'myKw', label: '나의 키워드', type: 'multi', title: '나를 표현하는\n키워드 3개는?', badges: ['필수','복수 선택'], help: '3개를 골라 주세요', min: 3, max: 3, opts: KW },
+    { id: 'wantKw', label: '바라는 키워드', type: 'multi', title: '상대에게 바라는\n키워드 3개는?', badges: ['필수','복수 선택'], help: '3개를 골라 주세요', min: 3, max: 3, opts: KW }
+  ]}
+];
+
+/* ───────── 내 정보 (서버에서 받아 옴 · 답변은 바뀔 때마다 서버에 저장) ───────── */
+let ME = null;
+function setMe(m) {
+  ME = m;
+  if (ME) Object.values(ME.docs || {}).forEach(f => { f.files = f.files || []; if (f.files.length) docSummary(f); });
+}
+let saveTimer = null, savePending = false;
+function save() { savePending = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 600); return true; }
+async function flush() {
+  clearTimeout(saveTimer); if (!savePending || !ME) return true; savePending = false;
+  const r = await api('save', { answers: ME.answers || {} });
+  if (!r.ok) { toast(r.error || '저장하지 못했어요'); savePending = true; return false; }
+  return true;
+}
+window.addEventListener('pagehide', () => { if (savePending && ME) navigator.sendBeacon && navigator.sendBeacon(API, new Blob([JSON.stringify({ action: 'save', token: localStorage.getItem(TOKEN_KEY), answers: ME.answers || {} })], { type: 'application/json' })); });
+const nameOf = (id, u) => ((u && u.answers && u.answers.name && u.answers.name.trim()) || (u && u.pay && u.pay.name) || '');
+const me = () => ME;
+const myPhone = () => (ME && ME.phone) || '';
+
+/* ───────── 유틸 ───────── */
+const $app = document.getElementById('app');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const digits = s => String(s || '').replace(/\D/g, '');
+const fmtPhone = d => d.length === 11 ? d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7) : d;
+const maskPhone = d => d.slice(0, 3) + '-****-' + d.slice(-4);
+const maskName = n => n.length <= 1 ? n : n.length === 2 ? n[0] + '*' : n[0] + '*'.repeat(n.length - 2) + n[n.length - 1];
+function yearAge(y) { return new Date().getFullYear() - Number(y); }
+function ageOf(id, u) { const y = u && u.answers && u.answers.birthYear; return y ? yearAge(y) : (u && u.pay && parseInt(u.pay.age, 10)) || '-'; }
+function age(birth) { const b = new Date(birth), t = new Date(); let a = t.getFullYear() - b.getFullYear(); if (t.getMonth() < b.getMonth() || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) a--; return a; }
+let toastTimer;
+function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200); }
+const ICON = {
+  user: '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+  back: '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  chev: '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9C9AAA" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+  doc: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 15l2 2 4-4"/></svg>',
+  cam: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>',
+  list: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+  lock: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  out: '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3M21 3v18"/></svg>',
+  pen: '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  plus: '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
+};
+function topBar(step, total, label, back) {
+  return `<div class="top"><button class="icon-btn" aria-label="뒤로" data-go="${back}">${ICON.back}</button><span class="step">${label} · ${step} / ${total}</span></div><div class="bar"><i style="width:${step / total * 100}%"></i></div>`;
+}
+
+function subBtn(u) {
+  return u.status && u.status !== 'approved' && u.dirty ? '<button class="vbtn" style="background:var(--primary);color:#fff;border:none;margin-right:8px" data-act="resubmit">수정 제출</button>' : '<span style="width:44px"></span>';
+}
+const markDirty = u => { if (u.status && u.status !== 'approved') u.dirty = true; };
+/* ───────── 라우팅 ───────── */
+const view = { name: 'start', part: null, qi: 0, form: {} };
+function nextQ(u) {
+  const a = u.answers || {};
+  for (const p of PARTS) { const qs = visibleQs(p, a); const i = qs.findIndex(q => !answered(q, a)); if (i >= 0) return { part: p.id, qi: i }; }
+  return null;
+}
+function go(name, extra) {
+  if (name === 'resume') { const h = home(); const n = h === 'survey' ? nextQ(me()) : null; if (n) { name = 'question'; extra = n; } else name = h; }
+  Object.assign(view, { name, form: {}, ret: null, single: false }, extra || {}); render(); window.scrollTo(0, 0);
+}
+function home() {
+  const u = me();
+  if (!u) return 'start';
+  if (u.status === 'approved') return 'approved';
+  if (u.status === 'submitted' || u.status === 'rejected') return 'mypage';
+  if (!u.consent) return 'consent';
+  if (!allPartsDone(u)) return 'survey';
+  if ((u.photos || []).length < 2) return 'photo';
+  return 'docs';
+}
+function render() {
+  const fn = SCREENS[view.name] || SCREENS.start;
+  $app.innerHTML = fn();
+  const f = $app.querySelector('[autofocus]'); if (f && !('ontouchstart' in window)) f.focus();
+}
+
+/* ───────── 설문 진행 계산 ───────── */
+const visibleQs = (part, a) => part.qs.filter(q => !q.show || q.show(a));
+function answered(q, a) {
+  const v = a[q.id];
+  if (q.block && v === q.block) return false;
+  if (q.optional) return v !== undefined;
+  if (q.type === 'multi' || q.type === 'groups') return Array.isArray(v) && v.length >= q.min && v.length <= q.max;
+  if (q.type === 'text') return typeof v === 'string' && v.trim().length >= q.min && v.trim().length <= q.max;
+  if (q.type === 'short') return typeof v === 'string' && v.trim().length >= (q.id === 'name' ? 2 : 1) && v.trim().length <= q.max;
+  if (q.type === 'number') { const n = Number(v); return v !== '' && v != null && n >= q.min && n <= q.max; }
+  if (q.type === 'region') return v && v.sido && v.gu && v.gu.trim().length > 0;
+  if (q.type === 'schools') { if (!v || !v.univ || !v.univ.trim()) return false; if ((a.edu === '석사' || a.edu === '박사') && !(v.grad && v.grad.trim())) return false; return true; }
+  return v !== undefined && v !== null && v !== '';
+}
+function partProgress(part, u) { const a = u.answers || {}; const qs = visibleQs(part, a); return { done: qs.filter(q => answered(q, a)).length, total: qs.length }; }
+const partDone = (part, u) => { const p = partProgress(part, u); return p.done === p.total; };
+const allPartsDone = u => PARTS.every(p => partDone(p, u));
+function mbtiResult(a) {
+  if (a.mbti && a.mbti !== 'TEST') return a.mbti;
+  const axes = { EI: ['E', 'I'], SN: ['S', 'N'], TF: ['T', 'F'], JP: ['J', 'P'] };
+  const qs = PARTS[1].qs.slice(1);
+  if (!qs.every(q => a[q.id] !== undefined)) return null;
+  return Object.keys(axes).map(ax => { const list = qs.filter(q => q.axis === ax); const firstCount = list.filter(q => a[q.id] === q.opts[0]).length; return firstCount >= 2 ? axes[ax][0] : axes[ax][1]; }).join('');
+}
+
+/* ───────── 화면 ───────── */
+const SCREENS = {
+  start() {
+    const u = me();
+    return `<div class="screen">
+      <div class="hero">
+        <span class="chip" style="align-self:flex-start;background:rgba(255,255,255,.18);color:#fff">서류 확인 로테이션 소개팅</span>
+        <h1 style="font-size:26px">매리살롱 로테이션 소개팅\n참가 준비를 시작해요</h1>
+        <p class="lead" style="color:#fff;opacity:.92">서류가 확인된 분만 현장에 입장해요. 15분 정도 걸려요.</p>
+      </div>
+      <div class="body" style="gap:14px">
+        <div style="font-size:15px;font-weight:800">이렇게 진행돼요</div>
+        <div style="display:flex;flex-direction:column;gap:10px;font-size:14px">
+          ${[['1', '<b>휴대폰 번호 인증으로 가입</b> · 결제한 번호로, 비밀번호 없이'], ['2', '<b>설문 · 사진</b> · 간단한 설문, 다른 참가자에겐 비공개'], ['3', '<b>서류 올리기</b> · 재직 · 혼인 · 소득 · 학력 · 자산 필수'], ['✓', "<b>승인되면 노란 '참가확정'</b> 화면이 열려요"]].map(([n, t]) => `<div class="row"><span class="num" style="width:28px;height:28px;font-size:13px;${n === '✓' ? 'background:var(--ok-bg);color:var(--ok)' : 'background:var(--primary-soft);color:var(--primary-dark)'}">${n}</span><span>${t}</span></div>`).join('')}
+        </div>
+        <p class="lead" style="font-size:12px">프로필은 다른 참가자에게 전달되지 않아요. 만남은 모두 현장에서 이루어져요.</p>
+      </div>
+      <div class="foot">
+        ${u ? `<button class="btn" data-go="resume">이어서 하기</button>` : `<button class="btn" data-go="signup">시작하기</button><button class="link" data-go="login">이미 가입했어요 · 로그인</button>`}
+      </div></div>`;
+  },
+  signup() {
+    resetOtp(); OTP.sends = 0;
+    return `<div class="screen">${topBar(1, 5, '가입', 'start')}
+      <form class="body" id="signupForm" novalidate>
+        <div style="display:flex;flex-direction:column;gap:8px"><h1>휴대폰 번호로\n가입해 주세요</h1><p class="lead">결제할 때 입력한 번호와 같아야 해요. 문자로 받은 인증번호만 넣으면 돼요. 비밀번호는 없어요.</p></div>
+        <div class="field"><span>휴대폰 번호</span><div class="row" style="gap:8px"><input class="input" name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="010-0000-0000" autofocus aria-label="휴대폰 번호"><button type="button" class="vbtn" id="otpSend" data-act="otpSend" style="height:52px;padding:0 14px" disabled>인증번호 받기</button></div><em class="msg hint" data-msg="phone">결제한 번호를 입력해 주세요</em></div>
+        <div class="field" id="otpBox" hidden><span>인증번호</span><div class="row" style="gap:8px"><div style="position:relative;flex:1"><input class="input" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6자리 숫자" aria-label="인증번호"><b id="otpTimer" style="position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--err);font-size:14px"></b></div><button type="button" class="vbtn" id="otpCheck" data-act="otpCheck" style="height:52px;padding:0 14px" disabled>확인</button></div><em class="msg hint" data-msg="otp"></em></div>
+        <p class="note" style="font-size:13px">가입한 이 휴대폰에서는 다음부터 자동으로 로그인돼요.</p>
+      </form>
+      <div class="foot"><button class="btn" id="signupBtn" disabled data-act="signup">가입하고 다음</button><button class="link" data-go="login">이미 가입했어요 · 로그인</button></div></div>`;
+  },
+  login() {
+    resetOtp(); OTP.sends = 0;
+    return `<div class="screen"><div class="top"><button class="icon-btn" aria-label="뒤로" data-go="start">${ICON.back}</button><span></span></div>
+      <form class="body" id="loginForm" novalidate>
+        <div style="display:flex;flex-direction:column;gap:8px"><h1>휴대폰 인증으로\n로그인해요</h1><p class="lead">가입한 번호로 인증번호를 받아 넣으면 바로 들어가요. 이 휴대폰에서는 다음부터 자동으로 로그인돼요.</p></div>
+        <div class="field"><span>휴대폰 번호</span><div class="row" style="gap:8px"><input class="input" name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="010-0000-0000" autofocus aria-label="휴대폰 번호"><button type="button" class="vbtn" id="otpSend" data-act="otpSend" style="height:52px;padding:0 14px" disabled>인증번호 받기</button></div><em class="msg hint" data-msg="phone">가입한 번호를 입력해 주세요</em></div>
+        <div class="field" id="otpBox" hidden><span>인증번호</span><div class="row" style="gap:8px"><div style="position:relative;flex:1"><input class="input" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6자리 숫자" aria-label="인증번호"><b id="otpTimer" style="position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--err);font-size:14px"></b></div><button type="button" class="vbtn" id="otpCheck" data-act="otpCheck" style="height:52px;padding:0 14px" disabled>확인</button></div><em class="msg hint" data-msg="otp"></em></div>
+        <p class="lead" style="font-size:13px">번호가 바뀌었다면 <a href="#" data-act="kakao">카카오톡으로 문의</a>해 주세요.</p>
+      </form>
+      <div class="foot"><button class="link" data-go="signup">처음이에요 · 가입하기</button></div></div>`;
+  },
+  consent() {
+    const c = view.form.c || [false, false, false];
+    const defs = [['이용약관', true], ['개인정보 수집 · 이용', true], ['민감정보(혼인관계 · 소득) 처리', true]];
+    const all = c.every(Boolean), ok = defs.every((d, i) => !d[1] || c[i]);
+    return `<div class="screen">${topBar(2, 5, '동의', 'start')}
+      <div class="body">
+        <div style="display:flex;flex-direction:column;gap:8px"><h1>서류 확인을 위해\n동의가 필요해요</h1><p class="lead">올린 서류와 사진은 운영팀만 보고, 행사가 끝나면 60일 뒤 파기해요.</p></div>
+        <button class="opt ${all ? 'on' : ''}" data-act="consentAll" style="font-weight:800"><span class="check ${all ? 'on' : ''}" aria-hidden="true" style="display:flex;align-items:center;justify-content:center">✓</span>전체 동의</button>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          ${defs.map((d, i) => `<div class="row" style="min-height:48px"><button class="check ${c[i] ? 'on' : ''}" role="checkbox" aria-checked="${c[i]}" aria-label="${esc(d[0])}" data-act="consent" data-i="${i}">✓</button><span style="flex:1;font-size:14px;line-height:1.5"><b style="color:${d[1] ? 'var(--primary-dark)' : 'var(--muted)'}">[${d[1] ? '필수' : '선택'}]</b> ${esc(d[0])}</span></div>`).join('')}
+        </div>
+      </div>
+      <div class="foot"><button class="btn" ${ok ? '' : 'disabled'} data-act="consentDone">동의하고 설문 시작</button></div></div>`;
+  },
+  survey() {
+    const u = me(); const doneCount = PARTS.filter(p => partDone(p, u)).length; const next = PARTS.find(p => !partDone(p, u));
+    const back = u.status ? 'mypage' : 'consent';
+    return `<div class="screen bg-soft"><div class="top"><button class="icon-btn" aria-label="뒤로" data-go="${back}">${ICON.back}</button><span class="step">설문 답변 보기 · 수정</span></div>
+      <div class="body" style="padding:22px 20px;gap:12px">
+        <div style="display:flex;flex-direction:column;gap:8px"><h1 style="font-size:22px">설문 답변</h1><p class="lead" style="font-size:13px">파트를 누르면 답을 고칠 수 있어요. 다른 참가자에게는 보이지 않아요.</p>
+          <div class="row" style="gap:10px;margin-top:4px"><div style="flex:1;height:8px;border-radius:4px;background:#E4E2EC;overflow:hidden"><div style="height:8px;background:var(--primary);width:${doneCount * 20}%"></div></div><span style="font-size:13px;font-weight:800;color:var(--primary-dark)">${doneCount} / 5 파트</span></div></div>
+        ${PARTS.map((p, i) => { const pr = partProgress(p, u); const full = pr.done === pr.total, mid = pr.done > 0 && !full; return `<button class="card row" style="text-align:left;cursor:pointer;width:100%" data-act="openPart" data-part="${p.id}"><span class="num ${full ? 'done' : mid ? 'mid' : ''}">${full ? '✓' : i + 1}</span><span style="flex:1;min-width:0"><b style="display:block;font-size:16px">${esc(p.name)}</b><small style="display:block;font-size:12px;color:var(--muted);margin-top:2px">${esc(p.sub)}</small></span><span class="chip ${full ? 'ok' : mid ? 'p' : 'n'}">${full ? '완료' : mid ? pr.done + ' / ' + pr.total : '대기'}</span></button>`; }).join('')}
+      </div>
+      <div class="foot">${next ? `<button class="btn" data-act="openPart" data-part="${next.id}">${esc(next.name)} 이어서 답하기</button>` : `<button class="btn" data-act="resume">${u.status ? '내 정보로' : '다음 · 사진 올리기'}</button>`}</div></div>`;
+  },
+  question() {
+    const u = me(); const a = u.answers || (u.answers = {}); const part = PARTS.find(p => p.id === view.part);
+    const qs = visibleQs(part, a); const qi = Math.min(view.qi, qs.length - 1); const q = qs[qi]; const v = a[q.id];
+    let input = '';
+    if (q.type === 'single') input = `<div class="opts">${q.opts.map(o => { const blocked = q.block === o; return `<button class="opt ${v === o ? 'on' : ''}" data-act="pick" data-v="${esc(o)}" ${blocked ? `style="border-color:${v === o ? 'var(--err)' : '#E8B4B0'};${v === o ? 'background:var(--err-bg);' : ''}color:var(--err)"` : ''}><span class="dot" ${blocked && v === o ? 'style="border-color:var(--err)"' : ''}></span>${esc(o)}${blocked ? ' <b style="color:var(--err);font-size:14px">(재혼은 참여불가)</b>' : ''}</button>`; }).join('')}</div>` + (q.block && v === q.block ? `<div class="alert" style="display:block">죄송해요. 이번 로테이션 소개팅은 초혼인 분만 참가할 수 있어요. 결제 환불은 <a href="#" data-act="kakao" style="color:#8A1C1C;font-weight:700">카카오톡으로 문의</a>해 주세요.</div>` : '') + (q.extra ? `<input class="input" style="margin-top:6px" data-act="extra" data-id="${q.extra.id}" maxlength="${q.extra.max}" placeholder="${esc(q.extra.placeholder)}" value="${esc(a[q.extra.id] || '')}">` : '');
+    else if (q.type === 'multi') input = `<div class="chips">${q.opts.map(o => `<button class="c ${(v || []).includes(o) ? 'on' : ''}" data-act="toggle" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div><em class="msg hint">${(v || []).length}개 선택${q.max ? ' · 최대 ' + q.max + '개' : ''}</em>`;
+    else if (q.type === 'groups') input = q.groups.map(([g, items]) => `<div><div class="groupT">${esc(g)}</div><div class="chips">${items.map(o => `<button class="c ${(v || []).includes(o) ? 'on' : ''}" data-act="toggle" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>`).join('') + `<em class="msg hint">${(v || []).length}개 선택 · ${q.min}~${q.max}개</em>`;
+    else if (q.type === 'number') input = `<label class="field"><span>${esc(q.field || '키')}</span><div class="row"><input class="input" type="number" inputmode="numeric" data-act="num" min="${q.min}" max="${q.max}" value="${esc(v || '')}" placeholder="${esc(q.placeholder || '예: 172')}" autofocus><b style="white-space:nowrap">${q.unit}</b></div>${q.ageHint ? `<em class="msg ok" data-msg="age">${v >= q.min && v <= q.max ? '만 ' + yearAge(v) + '세로 표시돼요' : ''}</em>` : ''}</label>`;
+    else if (q.type === 'short') input = `<label class="field"><span>${esc(q.field || q.label)}</span><input class="input" data-act="short" maxlength="${q.max}" value="${esc(v || '')}" placeholder="${esc(q.placeholder || '')}" autofocus><em class="msg hint">${(v || '').length} / ${q.max}</em></label>`;
+    else if (q.type === 'text') input = `<textarea class="input" data-act="text" maxlength="${q.max}" placeholder="${q.min}자 이상 적어 주세요">${esc(v || '')}</textarea><em class="msg ${v && v.trim().length >= q.min ? 'ok' : 'hint'}" data-msg="count">${(v || '').trim().length} / ${q.max}자 (최소 ${q.min}자)</em>`;
+    else if (q.type === 'region') { const r = v || {}; input = `<label class="field"><span>시 · 도</span><select class="input" data-act="sido"><option value="">선택해 주세요</option>${SIDO.map(s => `<option ${r.sido === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label><label class="field"><span>시 · 군 · 구</span><input class="input" data-act="gu" maxlength="15" placeholder="예: 마포구" value="${esc(r.gu || '')}"></label>`; }
+    else if (q.type === 'schools') { const r = v || {}; const gradReq = a.edu === '석사' || a.edu === '박사'; input = `<label class="field"><span>${a.edu === '전문대 졸업' ? '전문대학교' : '대학교'}</span><input class="input" data-act="school" data-f="univ" maxlength="30" placeholder="예: ○○대학교" value="${esc(r.univ || '')}" autofocus></label><label class="field"><span>대학원 <small style="font-weight:500;color:var(--muted)">${gradReq ? '필수' : '해당 시에만'}</small></span><input class="input" data-act="school" data-f="grad" maxlength="30" placeholder="예: ○○대학교 대학원" value="${esc(r.grad || '')}"></label>`; }
+    else if (q.type === 'mbti') input = `<div class="grid4">${MBTI.map(m => `<button class="${v === m ? 'on' : ''}" data-act="pick" data-v="${m}">${m}</button>`).join('')}</div><button class="opt ${v === 'TEST' ? 'on' : ''}" data-act="pick" data-v="TEST"><span class="dot"></span>잘 모르겠어요 · 간이 테스트로 찾기 (12문항)</button>`;
+    const isLast = qi === qs.length - 1; const ok = answered(q, a);
+    const result = isLast && part.id === 'mbti' && a.mbti === 'TEST' && mbtiResult(a) ? `<div class="card" style="background:var(--primary-tint);border-color:var(--primary)"><b>테스트 결과 · ${mbtiResult(a)}</b></div>` : '';
+    const pi = PARTS.indexOf(part);
+    const label = view.ret ? esc(part.name) + ' 수정' : '설문 ' + (pi + 1) + '/5 · ' + esc(part.name) + ' ' + (qi + 1) + '/' + qs.length;
+    const btnText = view.ret && (view.single || isLast) ? '저장' : isLast ? (pi === PARTS.length - 1 ? '설문 완료 · 사진 올리기' : esc(part.name) + ' 완료 · 다음 파트') : '다음';
+    return `<div class="screen">
+      <div class="top"><button class="icon-btn" aria-label="뒤로" data-act="qPrev">${ICON.back}</button><span class="step">${label}</span></div>
+      <div class="bar"><i style="width:${(qi + 1) / qs.length * 100}%"></i></div>
+      <div class="body">
+        <div class="badges">${(q.badges || []).map(b => `<span class="badge ${b === '선택' ? 'n' : b === '비공개' ? 'dark' : ''}">${esc(b)}</span>`).join('')}</div>
+        <div style="display:flex;flex-direction:column;gap:6px"><h1>${esc(q.title)}</h1>${q.help ? `<p class="lead">${esc(q.help)}</p>` : ''}</div>
+        ${input}${result}
+      </div>
+      <div class="foot"><button class="btn" id="qNext" ${ok ? '' : 'disabled'} data-act="qNext">${btnText}</button>${q.optional && v === undefined ? '<button class="link" data-act="skip">건너뛰기</button>' : ''}</div></div>`;
+  },
+  photo() {
+    const u = me(); const ph = u.photos || []; const ok = ph.length >= 2; const ret = view.ret;
+    const slots = []; for (let i = 0; i < 3; i++) slots.push(i < ph.length
+      ? `<div class="ph"><img src="${esc(ph[i].url)}" alt="올린 사진 ${i + 1}">${i === 0 ? '<span class="main">대표</span>' : ''}<button class="x" aria-label="사진 ${i + 1} 삭제" data-act="delPhoto" data-i="${i}">×</button></div>`
+      : `<div class="ph"><label>${ICON.plus}${i === 0 ? '얼굴 사진' : '사진 추가'}<input type="file" accept="image/*" ${i === ph.length ? '' : 'multiple'} data-act="addPhoto" hidden></label></div>`);
+    const head = ret ? `<div class="top"><button class="icon-btn" aria-label="뒤로" data-go="${ret}">${ICON.back}</button><span class="step">사진 수정</span>${subBtn(u)}</div>` : topBar(4, 5, '사진', 'survey');
+    return `<div class="screen">${head}
+      <div class="body">
+        <div style="display:flex;flex-direction:column;gap:8px"><h1 style="font-size:22px">사진을 올려 주세요</h1><p class="lead" style="font-size:13px">2~3장 · 첫 장은 얼굴이 잘 보이는 사진으로 해 주세요. 운영팀만 보고, 다른 참가자에게는 보이지 않아요.</p></div>
+        <div class="photos">${slots.join('')}</div>
+        <div class="note"><b>이런 사진은 다시 올려 달라고 할 수 있어요</b><br>· 선글라스 · 마스크로 얼굴이 가려진 사진<br>· 여러 명이 함께 나와 본인을 알기 어려운 사진<br>· 보정이 지나쳐 현장에서 알아보기 어려운 사진</div>
+      </div>
+      <div class="foot"><span style="text-align:center;font-size:13px;font-weight:700;color:var(--primary-dark)">${ph.length} / 3장</span><button class="btn" ${ok ? '' : 'disabled'} data-go="${ret || 'docs'}">${!ok ? '사진을 ' + (2 - ph.length) + '장 더 올려 주세요' : ret ? '저장' : '다음 · 서류 올리기'}</button></div></div>`;
+  },
+  docs() {
+    const u = me(); const d = u.docs || {}; const done = DOCS.filter(x => x.req && d[x.key]).length; const need = DOCS.filter(x => x.req).length; const ok = done === need; const ret = view.ret; const lock = u.status === 'approved';
+    const resubmit = u.status === 'rejected';
+    const head = ret ? `<div class="top"><button class="icon-btn" aria-label="뒤로" data-go="${ret}">${ICON.back}</button><span class="step">서류 인증하기</span>${subBtn(u)}</div>` : topBar(5, 5, '서류', 'photo');
+    const cta = !ok ? '<button class="btn" disabled>필수 서류를 올려 주세요</button>'
+      : (!u.status || resubmit) ? `<button class="btn" data-act="submit">${resubmit ? '다시 제출하기' : '제출하고 진행 상태 보기'}</button>`
+      : u.dirty ? `<button class="btn" data-act="resubmit">수정 제출</button>` : `<button class="btn" data-go="${ret || 'mypage'}">저장</button>`;
+    return `<div class="screen bg-soft">${head}
+      <div class="body" style="padding:20px;gap:10px">
+        <h1 style="font-size:22px">서류를 올려 주세요</h1>
+        <p class="lead" style="font-size:13px">발급 90일 이내 PDF 원본이 가장 빨리 확인돼요. 주민번호 뒷자리는 가려도 괜찮아요.</p>
+        <div class="row" style="gap:10px;margin-bottom:6px"><div style="flex:1;height:8px;border-radius:4px;background:#E4E2EC;overflow:hidden"><div style="height:8px;background:var(--primary);width:${done / need * 100}%"></div></div><span style="font-size:13px;font-weight:800;color:var(--primary-dark)">필수 ${done} / ${need}</span></div>
+        ${DOCS.map(x => { const f = d[x.key]; const st = f ? (f.state || 'up') : 'none'; const chip = { none: ['n', '미제출'], up: ['p', '올림'], ok: ['ok', '확인 완료'], rej: ['err', '반려'] }[st]; return `<div class="card" style="display:flex;flex-direction:column;gap:8px">
+          <div class="row" style="gap:8px"><b style="flex:1;font-size:16px">${esc(x.name)} <small style="font-size:12px;color:${x.req ? '#8A1C1C' : 'var(--muted)'}">${x.req ? '필수' : '선택'}</small></b><span class="chip ${chip[0]}">${chip[1]}</span></div>
+          <div class="row" style="gap:8px;align-items:center"><div style="flex:1;min-width:0;font-size:12px;line-height:1.5;color:var(--muted)"><b style="color:var(--ink);font-size:13px">${esc(x.doc)}</b><br>${esc(x.accepts)}</div>${x.link ? `<a class="vbtn" href="${x.link}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;background:#1E8E3E;border-color:#1E8E3E;color:#fff;font-weight:800">발급받기 ↗</a>` : ''}</div>
+          ${f && f.reason ? `<div class="alert" style="font-size:12px;padding:8px 10px">${esc(f.reason)}</div>` : ''}
+          ${f ? (f.files || [f]).map((g, i) => `<div class="row" style="gap:8px;padding:8px 10px;border-radius:10px;background:var(--bg);font-size:12px"><span class="chip" style="background:#B3261E;color:#fff;font-size:10px;border-radius:4px">${esc((g.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 4))}</span><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(g.name)}</span>${lock ? '' : `<button class="link" style="font-size:12px;color:var(--muted);padding:4px" data-act="delDoc" data-k="${x.key}" data-i="${i}">삭제</button>`}</div>`).join('') : ''}
+          ${lock ? '' : x.multi ? ((f ? f.files.length : 0) < 10 ? `<label class="btn small ghost" style="border:1.5px dashed var(--primary);background:var(--primary-tint);color:var(--primary-dark)">${f ? '+ 파일 추가하기' : '+ 파일 올리기 (여러 개 가능)'}<input type="file" accept="image/*,application/pdf" multiple data-act="addDoc" data-k="${x.key}" hidden></label>` : '')
+            : `<label class="btn small ghost" style="border:1.5px dashed var(--primary);background:var(--primary-tint);color:var(--primary-dark)">${f ? '다른 파일로 바꾸기' : '+ 파일 올리기 (사진 · PDF)'}<input type="file" accept="image/*,application/pdf" data-act="addDoc" data-k="${x.key}" hidden></label>`}
+        </div>`; }).join('')}
+      </div>
+      <div class="foot">${cta}</div></div>`;
+  },
+  info() { return SCREENS.profile('info'); },
+  profile(mode) {
+    const isInfo = mode === 'info';
+    const u = me(); const a = u.answers || {}; const d = u.docs || {}; const ph = u.photos || [];
+    const lock = u.status === 'approved';
+    const allQs = PARTS.flatMap(p => visibleQs(p, a).filter(q => !q.axis));
+    const reqDocs = DOCS.filter(x => x.req);
+    const total = isInfo ? allQs.length : 1 + reqDocs.length;
+    const done = isInfo ? allQs.filter(q => answered(q, a)).length : (ph.length >= 2 ? 1 : 0) + reqDocs.filter(x => d[x.key]).length;
+    const pct = Math.round(done / total * 100);
+    const val = q => {
+      const v = a[q.id];
+      if (q.id === 'mbti') return mbtiResult(a) || (v === 'TEST' ? '테스트 중' : '');
+      if (v === undefined || v === null || v === '') return '';
+      if (q.ageHint) return v + '년생 · 만 ' + yearAge(v) + '세';
+      if (q.type === 'number') return v + (q.unit || '');
+      if (q.type === 'region') return [v.sido, v.gu].filter(Boolean).join(' ');
+      if (q.type === 'schools') return [v.univ, v.grad].filter(s => s && s.trim()).join(' · ');
+      if (Array.isArray(v)) return v.join(', ');
+      return String(v) + (q.extra && a[q.extra.id] ? ' · ' + a[q.extra.id] : '');
+    };
+    const qRow = (part, q) => {
+      const v = val(q); const lbl = q.label || q.title.replace(/\n/g, ' ');
+      const isText = q.type === 'text';
+      const attrs = lock ? '' : (q.id === 'mbti' ? `data-act="editPart" data-part="mbti"` : `data-act="editOne" data-part="${part.id}" data-q="${q.id}"`);
+      return `<button class="frow ${isText ? 'col' : ''}" ${attrs} ${lock ? 'disabled' : ''}><span class="fl">${esc(lbl)}</span><span class="fv ${v ? '' : 'empty'}">${v ? esc(v) : '입력해 주세요'}</span>${lock ? '' : '<span class="fch" aria-hidden="true">›</span>'}</button>`;
+    };
+    const docRow = x => { const f = d[x.key]; const st = f ? (f.state || 'up') : 'none';
+      const chip = { none: '', up: '<span class="chip warn">확인 중</span>', ok: '<span class="chip ok">인증 완료</span>', rej: '<span class="chip err">반려</span>' }[st];
+      return `<div class="frow" style="cursor:default"><span class="fl">${esc(x.name)}</span><span class="fv ${f ? '' : 'empty'}" style="font-size:14px">${f ? esc(f.name) : (x.req ? '필수 · 올려 주세요' : '선택')}</span>${chip}${lock ? '' : `<button class="vbtn" data-act="editDocs">${f ? '수정' : '인증하기'}</button>`}</div>`; };
+    return `<div class="screen" style="background:#fff">
+      <div class="top" style="position:sticky;top:0;background:#fff;z-index:2"><button class="icon-btn" aria-label="닫기" data-go="mypage"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button><b style="color:${pct === 100 ? 'var(--ok)' : 'var(--err)'};font-size:17px">${pct}% 완성</b>${subBtn(u)}</div>
+      <div class="bar" style="margin:0"><i style="width:${pct}%;background:${pct === 100 ? 'var(--ok)' : 'var(--err)'}"></i></div>
+      ${lock ? '<div class="note" style="margin:16px 20px 0">참가확정 뒤에는 수정할 수 없어요. 바꿀 내용이 있으면 카카오톡으로 운영팀에 문의해 주세요.</div>' : ''}
+      <div style="padding:8px 20px 40px">
+        ${isInfo ? '' : `<div class="fgroup">사진 <small>${ph.length} / 3장</small></div>
+        <div class="row" style="gap:8px;padding:6px 0 14px">${[0, 1, 2].map(i => ph[i] ? `<div class="ph" style="width:76px;flex-shrink:0;border-radius:10px"><img src="${esc(ph[i].url)}" alt="사진 ${i + 1}">${i === 0 ? '<span class="main">대표</span>' : ''}</div>` : `<div class="ph" style="width:76px;flex-shrink:0;border-radius:10px;border:1.5px dashed #C9C6D6;background:#fff"></div>`).join('')}${lock ? '' : `<button class="vbtn" data-act="editPhoto" style="margin-left:auto;align-self:center">사진 수정</button>`}</div>
+        <div class="fgroup">서류 인증</div>
+        ${DOCS.map(docRow).join('')}`}
+        ${!isInfo ? '' : PARTS.map(p => `<div class="fgroup">${esc(p.name)}</div>${visibleQs(p, a).filter(q => !q.axis).map(q => qRow(p, q)).join('')}`).join('')}
+        <p class="demo" style="text-align:left;margin-top:16px">항목을 누르면 바로 고칠 수 있어요. 입력한 정보는 운영팀만 보고 다른 참가자에게는 전달되지 않아요.</p>
+      </div></div>`;
+  },
+  approved() {
+    const u = me(); const p = u.pay; const E = EV();
+    const badges = ['명단 확인'].concat(DOCS.filter(x => u.docs && u.docs[x.key] && u.docs[x.key].state === 'ok').map(x => ({ work: '재직 확인', marriage: '미혼 확인', income: '소득 확인', edu: '학력 확인', asset: '자산 확인', license: '전문직 확인' })[x.key]));
+    return `<div class="screen night" style="position:relative">
+      <button class="pill" data-go="mypage">내 정보</button>
+      <div style="padding:calc(64px + env(safe-area-inset-top)) 24px 16px;display:flex;flex-direction:column;gap:8px;text-align:center;align-items:center">
+        <span class="chip" style="background:rgba(255,255,255,.14);color:#fff">✓ 서류 확인 완료</span>
+        <h1 style="margin-top:6px">현장에서 이 화면을\n보여 주세요</h1>
+      </div>
+      <div style="margin:8px 24px 0;background:var(--yellow);color:var(--ink);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:16px;box-shadow:0 10px 28px rgba(255,212,59,.28)">
+        <div class="row" style="justify-content:space-between;align-items:baseline"><b style="font-size:18px">${esc(maskName(nameOf(myPhone(), u)))} 님</b><span style="font-size:13px;color:#5A4500">${esc(p.gender)} · 만 ${ageOf(myPhone(), u)}세</span></div>
+        <div class="confirm" role="status"><b>참가확정</b><small>${esc(E.short)} 회차</small></div>
+        <div class="kv" style="grid-template-columns:56px minmax(0,1fr);border-top:1px dashed rgba(90,69,0,.3);padding-top:14px"><span style="color:#5A4500">회차</span><span>${esc(E.date)}</span><span style="color:#5A4500">장소</span><span>${esc(E.place)}</span></div>
+        <div class="badges">${badges.map(b => `<span class="chip" style="border-radius:6px;background:rgba(255,255,255,.6);color:#1F6B3A">✓ ${esc(b)}</span>`).join('')}</div>
+      </div>
+      <div style="padding:18px 28px 32px;display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.6;color:#C9C6E6">
+        <span>· 입구에서 노란 '참가확정' 화면과 신분증을 함께 보여 주세요.</span><span>· 15분 전부터 입장할 수 있어요.</span><span>· 프로필은 다른 참가자에게 전달되지 않아요. 만남은 모두 현장에서 이루어져요.</span>
+      </div></div>`;
+  },
+  mypage() {
+    const u = me(); const d = u.docs || {}; const st = u.status; const E = EV();
+    let status = '';
+    if (st === 'approved') status = `<button class="card row" data-go="approved" style="background:var(--yellow);border:none;text-align:left;cursor:pointer;width:100%;color:var(--ink)"><span style="flex:1;display:flex;flex-direction:column;gap:4px"><b style="font-size:22px">참가확정</b><small style="font-size:13px;color:#5A4500">${esc(E.short)} · 현장에서 이 화면을 보여 주세요</small></span>${ICON.chev}</button>`;
+    else {
+      const steps = [['가입 (결제 명단 확인)', true], ['설문 (5파트)', allPartsDone(u)], ['사진 ' + (u.photos || []).length + '장', (u.photos || []).length >= 2], ['서류 제출', !!st]];
+      const rej = st === 'rejected';
+      status = `<div style="display:flex;flex-direction:column;gap:8px;padding:4px 4px 0">
+          <span class="chip ${rej ? 'err' : st ? 'warn' : 'n'}" style="align-self:flex-start">${rej ? '다시 올려 주세요' : st ? '운영팀 확인 중' : '작성 중'}</span>
+          <h1 style="font-size:22px">${rej ? '확인이 필요한 항목이\n있어요' : st ? '제출 완료!\n24시간 안에 확인해 드릴게요' : '아직 제출 전이에요'}</h1>
+          <p class="lead" style="font-size:13px">${st ? '결과는 카카오톡 알림톡으로 알려 드려요. 언제든 휴대폰 인증으로 들어와 상태를 볼 수 있어요.' : '남은 단계를 마치면 운영팀이 확인해요.'}</p></div>
+        <div class="card" style="display:flex;flex-direction:column;gap:12px;font-size:14px">
+          ${steps.map(([t, ok]) => `<div class="row" style="gap:10px">${ok ? '<span class="num done" style="width:24px;height:24px;font-size:12px">✓</span>' : '<span style="width:24px;height:24px;border-radius:12px;border:2px solid #C9C6D6"></span>'}${esc(t)}</div>`).join('')}
+          <div class="row" style="gap:10px;font-weight:800"><span style="width:24px;height:24px;border-radius:12px;border:2px solid #E0A93B"></span>운영팀 확인 <span style="font-weight:500;color:var(--muted)">· ${rej ? '보완 요청' : st ? '진행 중' : '제출 후 시작'}</span></div>
+          ${st ? '' : '<button class="btn small" data-act="resume">이어서 작성하기</button>'}
+        </div>
+        ${st ? `<div class="card" style="display:flex;flex-direction:column;gap:10px">
+          <b style="font-size:14px">서류별 상태</b>
+          ${DOCS.filter(x => d[x.key]).map(x => { const f = d[x.key]; const s = f.state || 'up'; const chip = { up: ['warn', '확인 중'], ok: ['ok', '확인 완료'], rej: ['err', '반려'] }[s]; return `<div class="row" style="justify-content:space-between;font-size:14px"><span>${esc(x.name)}${x.req ? '' : ' <small style="color:var(--muted)">선택</small>'}</span><span class="chip ${chip[0]}">${chip[1]}</span></div>${f.reason ? `<div class="alert" style="font-size:12px;padding:8px 10px">${esc(f.reason)}</div>` : ''}`; }).join('')}
+          ${u.photoReason ? `<div class="row" style="justify-content:space-between;font-size:14px"><span>사진</span><span class="chip err">반려</span></div><div class="alert" style="font-size:12px;padding:8px 10px">${esc(u.photoReason)}</div>` : ''}
+          ${rej ? `<button class="btn small" data-act="${u.photoReason ? 'editPhoto' : 'editDocs'}">${u.photoReason ? '사진 다시 올리기' : '서류 다시 올리기'}</button>` : ''}
+        </div>` : ''}`;
+    }
+    const rq = DOCS.filter(x => x.req); const cnt = k => rq.filter(x => d[x.key] && (d[x.key].state || 'up') === k).length;
+    const docText = '서류 ' + rq.filter(x => d[x.key]).length + '/' + rq.length + ' 제출' + (cnt('ok') ? ' · ' + cnt('ok') + '개 확인 완료' : '') + (cnt('up') ? ' · ' + cnt('up') + '개 확인 중' : '') + (cnt('rej') ? ' · ' + cnt('rej') + '개 반려' : '');
+    const row = (attrs, ic, t, s) => `<button class="li" ${attrs}><span class="ic">${ic}</span><span class="grow"><b>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${ICON.chev}</button>`;
+    return `<div class="screen bg-soft">
+      <div style="padding:calc(28px + env(safe-area-inset-top)) 20px 12px"><h1>내 정보</h1></div>
+      <div style="padding:0 20px 24px;display:flex;flex-direction:column;gap:14px;flex:1">
+        <button class="card row" data-go="account" aria-label="계정 관리" style="gap:14px;padding:18px 16px;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit"><span class="num" style="width:56px;height:56px;border-radius:28px;font-size:22px;background:var(--primary-soft);color:var(--primary-dark)">${esc(nameOf(myPhone(), u)[0])}</span><span><b style="font-size:18px">${esc(nameOf(myPhone(), u))} · 만 ${ageOf(myPhone(), u)}세</b><small style="display:block;font-size:13px;color:var(--muted);margin-top:2px">${maskPhone(myPhone())} · 계정 관리</small></span><span style="margin-left:auto;color:var(--muted);display:flex">${ICON.chev}</span></button>
+        ${u.dirty && u.status !== 'approved' ? `<div class="card row" style="border-color:var(--primary);background:var(--primary-tint);gap:10px"><span style="flex:1;font-size:14px;font-weight:700;color:var(--primary-dark)">사진 · 서류를 바꿨어요. 수정 제출해야 운영팀이 다시 확인해요.</span><button class="vbtn" style="background:var(--primary);color:#fff;border:none" data-act="resubmit">수정 제출</button></div>` : ''}
+        ${status}
+        <div class="list">
+          ${row('data-go="profile"', ICON.doc, '사진 · 서류 인증하기', '사진 ' + (u.photos || []).length + '장 · ' + docText)}
+          ${row('data-go="info"', ICON.user, '기본정보 · MBTI · 취향 · 결혼관', '연애관 포함 · 설문 ' + PARTS.filter(pt => partDone(pt, u)).length + '/5 파트 완료')}
+        </div>
+        <div style="margin-top:auto;display:flex;flex-direction:column;gap:12px;padding-top:12px">
+        <a class="btn kakao" href="http://pf.kakao.com/_lttxin/chat" target="_blank" rel="noopener" style="text-decoration:none;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#191919" d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.9 5.3 4.7 6.7l-1 3.6c-.1.3.3.6.6.4l4.3-2.8c.5.1.9.1 1.4.1 5.5 0 10-3.6 10-8S17.5 3 12 3z"/></svg>카카오톡으로 운영팀 문의</a>
+        <p class="demo" style="margin:0">휴대폰 번호 변경은 카카오톡으로 문의해 주세요<br>서류 원본과 사진은 행사 후 60일 뒤 파기돼요</p>
+        </div>
+      </div></div>`;
+  },
+  account() {
+    const u = me();
+    const row = (attrs, ic, t, s, red) => `<button class="li" ${attrs}><span class="ic"${red ? ' style="color:var(--err)"' : ''}>${ic}</span><span class="grow"><b${red ? ' style="color:var(--err)"' : ''}>${t}</b>${s ? `<small>${s}</small>` : ''}</span>${ICON.chev}</button>`;
+    return `<div class="screen bg-soft"><div class="top"><button class="icon-btn" aria-label="뒤로" data-go="mypage">${ICON.back}</button><span class="step">계정 관리</span></div>
+      <div class="body" style="padding:8px 20px 24px;gap:14px">
+        <div class="card row" style="gap:14px;padding:18px 16px"><span class="num" style="width:56px;height:56px;border-radius:28px;font-size:22px;background:var(--primary-soft);color:var(--primary-dark)">${esc(nameOf(myPhone(), u)[0])}</span><span><b style="font-size:18px">${esc(nameOf(myPhone(), u))} · 만 ${ageOf(myPhone(), u)}세</b><small style="display:block;font-size:13px;color:var(--muted);margin-top:2px">${maskPhone(myPhone())}</small></span></div>
+        <div class="list">
+          ${row('data-act="logout"', ICON.out, '로그아웃', '')}
+          ${row('data-go="withdraw"', ICON.out, '회원탈퇴', '탈퇴 후 로그인 불가 · 90일 뒤 정보 자동 삭제', true)}
+        </div>
+      </div></div>`;
+  },
+  withdraw() {
+    const u = me();
+    return `<div class="screen"><div class="top"><button class="icon-btn" aria-label="뒤로" data-go="account">${ICON.back}</button><span></span></div>
+      <form class="body" id="wdForm" novalidate><h1>정말 탈퇴할까요?</h1>
+        <div class="alert" style="display:block;font-size:13px;line-height:1.6">탈퇴하면 바로 로그인할 수 없고, 되돌릴 수 없어요. 설문 답변 · 사진 · 서류는 탈퇴 90일 뒤 자동으로 지워져요.${u.status === 'approved' ? '<br><b>참가확정도 취소돼요.</b>' : ''}<br>결제 취소 · 환불은 결제한 곳에서 따로 진행해 주세요.</div>
+        <label class="row" style="gap:10px;font-size:14px;font-weight:700;cursor:pointer"><input type="checkbox" name="agree" style="width:20px;height:20px;accent-color:var(--err)">위 내용을 확인했고 탈퇴할게요</label>
+        <em class="msg err" data-msg="wd"></em></form>
+      <div class="foot"><button class="btn" style="background:var(--err)" data-act="withdraw">탈퇴하기</button></div></div>`;
+  }
+};
+
+/* ───────── 이벤트 ───────── */
+function setAnswer(id, val) { const u = me(); u.answers = u.answers || {}; if (val === undefined) delete u.answers[id]; else u.answers[id] = val; save(); }
+function rerenderKeepScroll() { const y = window.scrollY; render(); window.scrollTo(0, y); }
+function authForm() { return document.getElementById('signupForm') || document.getElementById('loginForm'); }
+function validateSignup() {
+  const f = authForm(); if (!f) return; const isLogin = f.id === 'loginForm';
+  const ph = digits(f.phone.value);
+  const m = k => f.querySelector(`[data-msg="${k}"]`); const set = (k, cls, t) => { m(k).className = 'msg ' + cls; m(k).textContent = t; };
+  const validFmt = /^01[016789]\d{7,8}$/.test(ph);
+  if (OTP.phone && OTP.phone !== ph) resetOtp();
+  if (OTP.errPhone && OTP.errPhone !== ph) OTP.err = '';
+  document.getElementById('otpSend').disabled = !validFmt || OTP.verified || OTP.busy;
+  document.getElementById('otpCheck').disabled = !(OTP.sent && !OTP.verified && !OTP.busy && digits(f.otp.value).length === 6);
+  if (!ph) set('phone', 'hint', isLogin ? '가입한 번호를 입력해 주세요' : '결제한 번호를 입력해 주세요');
+  else if (!validFmt) set('phone', 'err', '번호 형식을 확인해 주세요');
+  else if (OTP.err) set('phone', 'err', OTP.err);
+  else if (OTP.verified) set('phone', 'ok', '✓ 인증 완료');
+  else if (OTP.sent) set('phone', 'ok', isLogin ? '✓ 인증번호를 보냈어요' : '✓ 결제 명단과 일치해요. 인증번호를 넣어 주세요');
+  else set('phone', 'hint', '인증번호 받기를 눌러 주세요');
+  const sb = document.getElementById('signupBtn'); if (sb) sb.disabled = !OTP.verified;
+}
+const loginFails = {};
+/* 문자 인증번호 (데모: 실제 문자 대신 화면에 번호를 보여 줌 · 실서비스는 서버가 SMS API로 발송하고 서버에서 대조) */
+const OTP = { phone: null, sent: false, until: 0, verified: false, sends: 0, timer: null, busy: false, err: '', errPhone: '' };
+function resetOtp() {
+  clearInterval(OTP.timer); Object.assign(OTP, { phone: null, sent: false, until: 0, verified: false, timer: null, busy: false });
+  const box = document.getElementById('otpBox'); if (box) box.hidden = true;
+  const ph = document.querySelector('#signupForm [name=phone], #loginForm [name=phone]'); if (ph) ph.readOnly = false;
+  const b = document.getElementById('otpSend'); if (b) b.textContent = '인증번호 받기';
+}
+function tickOtp() {
+  const el = document.getElementById('otpTimer'); if (!el) { clearInterval(OTP.timer); return; }
+  const left = Math.max(0, Math.round((OTP.until - Date.now()) / 1000));
+  el.textContent = OTP.verified ? '' : Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  if (!left && !OTP.verified) { clearInterval(OTP.timer); OTP.sent = false; const m = document.querySelector('[data-msg="otp"]'); m.className = 'msg err'; m.textContent = '시간이 지났어요. 인증번호를 다시 받아 주세요'; validateSignup(); }
+}
+function resizeImage(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => { const img = new Image(); img.onload = () => { const max = 1280; const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); c.toBlob(bl => bl ? res(bl) : rej(new Error('blob')), 'image/jpeg', 0.8); }; img.onerror = () => rej(new Error('img')); img.src = r.result; };
+    r.onerror = () => rej(new Error('read')); r.readAsDataURL(file);
+  });
+}
+
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.closest('#signupForm') || t.closest('#loginForm')) {
+    if (t.name === 'phone') { const d = digits(t.value).slice(0, 11); t.value = d.length > 3 ? (d.length > 7 ? d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7) : d.slice(0, 3) + '-' + d.slice(3)) : d; }
+    validateSignup(); return;
+  }
+  const act = t.dataset.act; if (!act) return;
+  const part = PARTS.find(p => p.id === view.part); const u = me();
+  if (!part || !u) return;
+  const q = visibleQs(part, u.answers || {})[view.qi];
+  if (act === 'num') { setAnswer(q.id, t.value === '' ? undefined : Number(t.value)); if (q.ageHint) { const m = document.querySelector('[data-msg="age"]'); const n = Number(t.value); if (m) m.textContent = n >= q.min && n <= q.max ? '만 ' + yearAge(n) + '세로 표시돼요' : ''; } }
+  if (act === 'short') { setAnswer(q.id, t.value); const m = t.parentNode.querySelector('.msg'); if (m) m.textContent = t.value.length + ' / ' + q.max; }
+  if (act === 'text') { setAnswer(q.id, t.value); const m = document.querySelector('[data-msg="count"]'); const n = t.value.trim().length; m.textContent = n + ' / ' + q.max + '자 (최소 ' + q.min + '자)'; m.className = 'msg ' + (n >= q.min ? 'ok' : 'hint'); }
+  if (act === 'school') { const r = Object.assign({}, u.answers[q.id] || {}); r[t.dataset.f] = t.value; setAnswer(q.id, r); }
+  if (act === 'gu') { const r = Object.assign({}, u.answers[q.id] || {}); r.gu = t.value; setAnswer(q.id, r); }
+  if (act === 'extra') setAnswer(t.dataset.id, t.value);
+  const btn = document.getElementById('qNext'); if (btn) btn.disabled = !answered(q, me().answers);
+});
+
+document.addEventListener('change', async e => {
+  const t = e.target; const act = t.dataset.act; const u = me();
+  if (act === 'sido') { const part = PARTS.find(p => p.id === view.part); const q = visibleQs(part, u.answers)[view.qi]; const r = Object.assign({}, u.answers[q.id] || {}); r.sido = t.value; setAnswer(q.id, r); document.getElementById('qNext').disabled = !answered(q, u.answers); }
+  if (act === 'addPhoto') {
+    const files = Array.from(t.files || []).slice(0, 3 - (u.photos || []).length);
+    for (const f of files) {
+      if (!/^image\//.test(f.type) && !/\.(heic|heif)$/i.test(f.name)) { toast('사진 파일만 올릴 수 있어요'); continue; }
+      if (f.size > 20 * 1024 * 1024) { toast('사진 한 장은 20MB까지 올릴 수 있어요'); continue; }
+      let bl; try { bl = await resizeImage(f); } catch (err) { toast('이 사진은 열 수 없어요. 다른 사진을 골라 주세요 (HEIC는 JPG로 바꿔 주세요)'); continue; }
+      toast('사진 올리는 중…');
+      const r = await putFile('photo', '', bl, 'photo.jpg'); if (!r.ok) { toast(r.error || '올리지 못했어요'); break; }
+      setMe(r.me);
+    }
+    rerenderKeepScroll();
+  }
+  if (act === 'addDoc') {
+    const list = Array.from(t.files || []); if (!list.length) return;
+    if (list.some(f => !/^image\//.test(f.type) && f.type !== 'application/pdf')) { toast('PDF나 사진 파일만 올릴 수 있어요'); return; }
+    if (list.some(f => f.size > 10 * 1024 * 1024)) { toast('파일 한 개는 10MB까지 올릴 수 있어요'); return; }
+    const k = t.dataset.k; const def = DOCS.find(x => x.key === k);
+    const send = def.multi ? list : [list[0]];
+    if (def.multi && ((u.docs[k] ? u.docs[k].files.length : 0) + send.length) > 10) { toast('자산 서류는 10개까지 올릴 수 있어요'); return; }
+    let n = 0;
+    for (const f of send) { toast('올리는 중… ' + (n + 1) + ' / ' + send.length); const r = await putFile('doc', k, f, f.name); if (!r.ok) { toast(r.error || '올리지 못했어요'); break; } setMe(r.me); n++; }
+    if (n) toast(n > 1 ? n + '개 올렸어요' : '올렸어요'); rerenderKeepScroll();
+  }
+});
+/* 파일 올리기: 서버에서 올릴 주소를 받고 → 저장소에 바로 올리고 → 내 정보에 붙임 */
+async function putFile(kind, key, blob, name) {
+  const type = blob.type || (/\.pdf$/i.test(name) ? 'application/pdf' : 'image/jpeg');
+  const a = await api('upload', { kind, key, type, size: blob.size, name }); if (!a.ok) return a;
+  try { const r = await fetch(a.url, { method: 'PUT', headers: { 'Content-Type': type, 'x-upsert': 'false' }, body: blob }); if (!r.ok) return { ok: false, error: '파일을 올리지 못했어요. 다시 해 주세요' }; }
+  catch (e) { return { ok: false, error: '인터넷 연결을 확인해 주세요' }; }
+  return api('attach', { kind, key, path: a.path, name, size: blob.size, type });
+}
+
+document.addEventListener('submit', e => e.preventDefault());
+
+document.addEventListener('click', async e => {
+  const el = e.target.closest('[data-go],[data-act]'); if (!el) return;
+  if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA') return;
+  if (el.tagName === 'LABEL') return;
+  if (el.dataset.go !== undefined && !el.dataset.act) { e.preventDefault(); const to = el.dataset.go; if (to === 'survey' && me() && me().status === 'approved') return; go(to); return; }
+  const act = el.dataset.act; const u = me();
+  if (act !== 'school' && act !== 'extra' && act !== 'num' && act !== 'short' && act !== 'text' && act !== 'gu' && act !== 'sido') e.preventDefault();
+  switch (act) {
+    case 'otpSend': {
+      const f = authForm(); const ph = digits(f.phone.value); const isLogin = f.id === 'loginForm';
+      if (OTP.busy) break; OTP.busy = true; OTP.err = ''; validateSignup(); el.textContent = '보내는 중…';
+      const r = await api('otp_send', { phone: ph, mode: isLogin ? 'login' : 'signup' }); OTP.busy = false;
+      if (!r.ok) { OTP.err = r.error || '인증번호를 보내지 못했어요'; OTP.errPhone = ph; el.textContent = OTP.sent ? '다시 받기' : '인증번호 받기'; validateSignup(); break; }
+      OTP.phone = ph; OTP.sent = true; OTP.until = Date.now() + (r.seconds || 180) * 1000; OTP.sends++;
+      document.getElementById('otpBox').hidden = false; el.textContent = '다시 받기'; f.otp.value = ''; f.otp.focus();
+      const m = f.querySelector('[data-msg="otp"]'); m.className = 'msg hint'; m.textContent = r.testCode ? '시험용 번호라 문자 대신 여기 보여요 · 인증번호: ' + r.testCode : '문자로 보낸 6자리를 입력해 주세요';
+      clearInterval(OTP.timer); OTP.timer = setInterval(tickOtp, 1000); tickOtp(); toast('인증번호를 보냈어요'); validateSignup(); break;
+    }
+    case 'otpCheck': {
+      const f = authForm(); const m = f.querySelector('[data-msg="otp"]'); const isLogin = f.id === 'loginForm';
+      if (!OTP.sent || OTP.busy) break; OTP.busy = true; validateSignup();
+      const r = await api('otp_verify', { phone: OTP.phone, code: digits(f.otp.value), mode: isLogin ? 'login' : 'signup' }); OTP.busy = false;
+      if (r.ok) {
+        localStorage.setItem(TOKEN_KEY, r.token); setMe(r.me);
+        OTP.verified = true; clearInterval(OTP.timer); f.phone.readOnly = true; f.otp.readOnly = true; el.disabled = true; document.getElementById('otpSend').disabled = true;
+        document.getElementById('otpTimer').textContent = ''; m.className = 'msg ok'; m.textContent = '✓ 인증됐어요';
+        if (isLogin) { resetOtp(); OTP.sends = 0; toast('로그인했어요'); go('resume'); break; }
+      } else {
+        m.className = 'msg err'; m.textContent = r.error || '인증하지 못했어요';
+        if (r.code === 'expired' || r.code === 'tries') { OTP.sent = false; }
+      }
+      validateSignup(); break;
+    }
+    case 'signup': {
+      if (!OTP.verified || !ME) break;
+      resetOtp(); OTP.sends = 0; toast('가입했어요'); go(ME.consent ? 'resume' : 'consent'); break;
+    }
+    case 'consent': { const c = (view.form.c || [false, false, false]).slice(); c[+el.dataset.i] = !c[+el.dataset.i]; view.form.c = c; render(); break; }
+    case 'consentAll': { const c = view.form.c || [false, false, false]; const all = c.every(Boolean); view.form.c = c.map(() => !all); render(); break; }
+    case 'consentDone': { const r = await api('save', { consent: { terms: true, privacy: true, sensitive: true } }); if (!r.ok) { toast(r.error || '저장하지 못했어요'); break; } u.consent = { at: Date.now() }; go('resume'); break; }
+    case 'resume': go('resume'); break;
+    case 'openPart': case 'editPart': {
+      const part = PARTS.find(p => p.id === el.dataset.part); const qs = visibleQs(part, u.answers || {});
+      const first = act === 'editPart' ? 0 : Math.max(0, qs.findIndex(q => !answered(q, u.answers || {})));
+      go('question', { part: part.id, qi: first, ret: act === 'editPart' ? (view.name === 'profile' ? 'profile' : 'info') : 'survey' }); break;
+    }
+    case 'editOne': {
+      const part = PARTS.find(p => p.id === el.dataset.part); const qs = visibleQs(part, u.answers || {});
+      go('question', { part: part.id, qi: Math.max(0, qs.findIndex(q => q.id === el.dataset.q)), ret: view.name === 'profile' ? 'profile' : 'info', single: true }); break;
+    }
+    case 'editPhoto': go('photo', { ret: view.name === 'profile' ? 'profile' : 'mypage' }); break;
+    case 'editDocs': go('docs', { ret: view.name === 'profile' ? 'profile' : 'mypage' }); break;
+    case 'pick': {
+      const part = PARTS.find(p => p.id === view.part); const q = visibleQs(part, u.answers)[view.qi];
+      setAnswer(q.id, el.dataset.v);
+      if (q.id === 'marital' && el.dataset.v === '초혼') setAnswer('kids', undefined);
+      if (q.id === 'mbti' && el.dataset.v !== 'TEST') PARTS[1].qs.slice(1).forEach(t => setAnswer(t.id, undefined));
+      rerenderKeepScroll(); break;
+    }
+    case 'toggle': {
+      const part = PARTS.find(p => p.id === view.part); const q = visibleQs(part, u.answers)[view.qi];
+      let v = (u.answers[q.id] || []).slice(); const o = el.dataset.v;
+      if (v.includes(o)) v = v.filter(x => x !== o); else { if (q.max && v.length >= q.max) { if (q.max <= 3) v.shift(); else { toast('최대 ' + q.max + '개까지 고를 수 있어요'); break; } } v.push(o); }
+      setAnswer(q.id, v); rerenderKeepScroll(); break;
+    }
+    case 'skip': { const part = PARTS.find(p => p.id === view.part); const q = visibleQs(part, u.answers)[view.qi]; setAnswer(q.id, '답하지 않음'); }
+    // falls through
+    case 'qNext': {
+      const part = PARTS.find(p => p.id === view.part); const qs = visibleQs(part, u.answers);
+      if (part.id === 'mbti') { u.answers.mbtiResult = mbtiResult(u.answers); save(); }
+      const keep = { ret: view.ret, single: view.single };
+      if (view.single) { toast('저장했어요'); go(view.ret); break; }
+      if (view.qi < qs.length - 1) { go('question', Object.assign({ part: part.id, qi: view.qi + 1 }, keep)); break; }
+      if (view.ret) { toast(part.name + ' 저장했어요'); go(view.ret); break; }
+      toast(part.name + ' 완료'); go('resume'); break;
+    }
+    case 'qPrev': {
+      if (view.single || (view.ret && view.qi === 0)) { go(view.ret); break; }
+      if (view.qi > 0) { go('question', { part: view.part, qi: view.qi - 1, ret: view.ret }); break; }
+      const pi = PARTS.findIndex(p => p.id === view.part);
+      if (pi > 0) { const prev = PARTS[pi - 1]; go('question', { part: prev.id, qi: visibleQs(prev, u.answers).length - 1 }); } else go('consent');
+      break;
+    }
+    case 'delPhoto': { const r = await api('remove', { kind: 'photo', index: +el.dataset.i }); if (!r.ok) { toast(r.error || '지우지 못했어요'); break; } setMe(r.me); rerenderKeepScroll(); break; }
+    case 'delDoc': {
+      const r = await api('remove', { kind: 'doc', key: el.dataset.k, index: +el.dataset.i }); if (!r.ok) { toast(r.error || '지우지 못했어요'); break; }
+      setMe(r.me); rerenderKeepScroll(); break;
+    }
+    case 'submit': case 'resubmit': {
+      if (!allPartsDone(u)) { toast('설문을 먼저 마쳐 주세요'); go('survey'); break; }
+      if ((u.photos || []).length < 2) { toast('사진을 2장 이상 올려 주세요'); go('photo', act === 'resubmit' ? { ret: 'mypage' } : {}); break; }
+      if (!DOCS.filter(x => x.req).every(x => u.docs[x.key])) { toast('필수 서류를 모두 올려 주세요'); go('docs', act === 'resubmit' ? { ret: 'mypage' } : {}); break; }
+      if (!(await flush())) break;
+      el.disabled = true; const r = await api(act); el.disabled = false;
+      if (!r.ok) { toast(r.error || '제출하지 못했어요'); break; }
+      setMe(r.me); toast(act === 'submit' ? '제출했어요' : '수정 제출했어요. 운영팀이 다시 확인해요'); go('mypage'); break;
+    }
+    case 'logout': { await flush(); await api('logout'); localStorage.removeItem(TOKEN_KEY); ME = null; go('start'); break; }
+    case 'kakao': window.open('http://pf.kakao.com/_lttxin/chat', '_blank', 'noopener'); break;
+    case 'withdraw': {
+      const f = document.getElementById('wdForm'); const m = f.querySelector('[data-msg="wd"]');
+      if (!f.agree.checked) { m.textContent = '확인란을 눌러 주세요'; break; }
+      const r = await api('withdraw'); if (!r.ok) { m.textContent = r.error || '탈퇴하지 못했어요'; break; }
+      localStorage.removeItem(TOKEN_KEY); ME = null; toast('탈퇴했어요. 정보는 90일 뒤 자동으로 지워져요'); go('start'); break;
+    }
+  }
+});
+(async () => {
+  if (localStorage.getItem(TOKEN_KEY)) { $app.innerHTML = '<div class="screen"><div class="body" style="align-items:center;justify-content:center"><p class="lead">불러오는 중…</p></div></div>'; const r = await api('me'); if (r.ok) setMe(r.me); }
+  go('resume');
+})();
+</script>
+</body>
+</html>
