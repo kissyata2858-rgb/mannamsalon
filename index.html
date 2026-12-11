@@ -6803,10 +6803,14 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
   async function loadSrv(opt){
     const sb = cloud(); if (!sb || SRV.busy) return; SRV.busy = true;
     try {
-      const get = async () => { const out = []; for (let f = 0; ; f += 1000){ const { data, error } = await sb.from('mr_members').select('*').range(f, f + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; } return out; };
-      SRV.rows = await get();
+      // 데이터 전송량 줄이기: 10분마다(또는 처음·직접 새로고침) 전체, 그 사이엔 바뀐 줄만 받음 · 주문 맞추기도 10분마다
+      const full = !SRV.full || Date.now() - SRV.full > 10 * 60 * 1000 || (opt && opt.full);
+      const get = async (since) => { const out = []; for (let f = 0; ; f += 1000){ let q = sb.from('mr_members').select('*').order('updated_at', { ascending: true }).range(f, f + 999); if (since) q = q.gt('updated_at', since); const { data, error } = await q; if (error) throw error; out.push(...data); if (data.length < 1000) break; } return out; };
+      const merge = (rows) => { const m = new Map(SRV.rows.map(r => [r.phone, r])); rows.forEach(r => m.set(r.phone, r)); SRV.rows = [...m.values()]; };
+      const maxAt = () => SRV.rows.reduce((m, r) => String(r.updated_at || '') > m ? String(r.updated_at) : m, '');
+      if (full){ SRV.rows = await get(''); SRV.full = Date.now(); } else merge(await get(maxAt()));
       let added = [];
-      try { added = await syncOrders(sb); if (added.length) SRV.rows = await get(); } catch(e){ console.warn('[매리살롱] 주문 → 결제 명단 맞추기 실패', e); }
+      if (full) try { added = await syncOrders(sb); if (added.length) merge(await get(maxAt())); } catch(e){ console.warn('[매리살롱] 주문 → 결제 명단 맞추기 실패', e); }
       const need = []; SRV.rows.forEach(r => (r.photos || []).forEach(p => { if (p && p.path && !SRV.urls[p.path]) need.push(p.path); }));
       for (let i = 0; i < need.length; i += 100){ const { data } = await sb.storage.from('mr-files').createSignedUrls(need.slice(i, i + 100), 6 * 3600); (data || []).forEach(x => { if (x.signedUrl) SRV.urls[x.path] = x.signedUrl; }); }
       SRV.at = Date.now(); SRV.err = '';
