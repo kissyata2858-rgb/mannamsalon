@@ -6263,7 +6263,11 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
     nameByUid = new Map(); nameConflicts = [];
     byUid.forEach((l, uid) => { l.sort((a, b) => b.d.localeCompare(a.d)); nameByUid.set(uid, l[0].nm);
       const names = [...new Set(l.map(x => x.nm.replace(/\s+/g, '')))]; if (names.length > 1) nameConflicts.push({ uid, names, nick:l[0].nick }); });
+    // 바뀌었는지 (진행일정을 저장할 때마다 문토 주문 수만 건을 다시 만들면 화면이 끊김 → 이름이 바뀐 경우에만 다시 만듦)
+    const sig = [...nameByUid].map(x => x.join('=')).join('|') + '#' + nameConflicts.map(c => c.uid + ':' + c.names.join(',')).join('|');
+    const changed = sig !== namesSig; namesSig = sig; return changed;
   }
+  let namesSig = '';
   function warnUi(){
     const host = document.getElementById('oMsg'); if (!host) return;
     let w = document.getElementById('muntoWarn');
@@ -6337,13 +6341,16 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
       l.forEach(m => { const k = sid + '-' + m.user_id; const i = act.indexOf(m); const disc = early && i >= 0 && i < EARLY_N;
         priceMap.set(k, { amt:disc ? Math.round(p * (1 - EARLY_OFF)) : p, disc }); }); });
   }
+  // 신청 답변 풀이 기억 (문토 기록이 수만 건이라 매번 다시 풀면 느림)
+  const paMemo = new Map();
+  const parseMemo = (ans, by) => { const k = (by || '') + '|' + (ans || ''); let v = paMemo.get(k); if (!v){ v = parseAnswer(ans, by); paMemo.set(k, v); } return v; };
   // 주문관리용 (플랫폼 칸 = 문토 고유번호 → 화면에는 '문토'로 표시)
   function build(){
     const out = [];
     for (const m of members){
       const s = socMap.get(String(m.socialing_id)); if (!s || /CANCEL/.test(String(s.status || ''))) continue;
       const a = kst(m.applied_at || m.approved_at || s.event_at), e = kst(s.event_at), br = brOf(s);
-      const p = parseAnswer(m.recruit_answer, m.birth_year), pr = priceMap.get(m.socialing_id + '-' + m.user_id) || { amt:Number(s.price) || 0, disc:false };
+      const p = parseMemo(m.recruit_answer, m.birth_year), pr = priceMap.get(m.socialing_id + '-' + m.user_id) || { amt:Number(s.price) || 0, disc:false };
       out.push({ id:'MUNTO-' + m.socialing_id + '-' + m.user_id, munto:true, sid:String(m.socialing_id), uid:String(m.user_id),
         time:String(a.y).slice(2) + pad(a.mo) + pad(a.d) + pad(a.hh) + pad(a.mm), plat:String(m.user_id),
         gender:/여/.test(m.gender || '') ? '여' : /남/.test(m.gender || '') ? '남' : '', age:m.birth_year ? String(m.birth_year).slice(2) : '',
@@ -6408,7 +6415,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
     if (!cloudOk()){ later(); return false; }
     if (!force){ if (pastSent || !pastReady().ok) return false; } pastSent = true; w.postMessage(pastPayload(force), '*'); return true; }
   // 진행일정에서 저장하면 이름을 다시 읽어 주문관리에 반영
-  try { const bc = new BroadcastChannel('ilsong_note_db'); let nt = null; bc.onmessage = (e) => { if ((e.data || {}).type !== 'saved' || !socMap.size) return; clearTimeout(nt); nt = setTimeout(() => readNames().then(build), 1500); }; } catch(e){}
+  try { const bc = new BroadcastChannel('ilsong_note_db'); let nt = null; bc.onmessage = (e) => { if ((e.data || {}).type !== 'saved' || !socMap.size) return; clearTimeout(nt); nt = setTimeout(() => readNames().then(ch => { if (ch) build(); }), 4000); }; } catch(e){}
   let ready = false;
   function sendToEvents(){ const f = document.getElementById('frame-events'), w = f && f.contentWindow; if (!ready || !w || !loadedOnce || !socMap.size) return; if (!cloudOk()){ later(); return; } const go = () => w.postMessage(payload(), '*'); try { const c = window.__cloud; if (c && c.pullQuiet && c.user && c.user()) c.pullQuiet().then(go, go); else go(); } catch(e){ go(); } }
   // 진행일정 문토 인원체크·0시 자동추가: 최신 문토 데이터를 다시 불러와 보내 줌
