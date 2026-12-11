@@ -615,6 +615,10 @@ span.cell-sel{display:inline-block;cursor:default}
 .rd-seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .rd-seg button{border:0;background:var(--panel);padding:6px 11px;font-size:12.5px;color:var(--muted)}
 .rd-seg button+button{border-left:1px solid var(--line)} .rd-seg button.on{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.rd-months{flex-basis:100%;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.rd-months .rd-seg button{padding:6px 9px} .rd-months .rd-seg button.fut{opacity:.4;cursor:default}
+.rd-months .rd-yn,.rd-months .rd-yb{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:5px 9px;font-size:12.5px;color:var(--muted)}
+.rd-months .rd-yn:disabled{opacity:.35;cursor:default} .rd-months .rd-yb{font-weight:700;color:var(--ink)} .rd-months .rd-yb.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
 #rdQ{border:1px solid var(--line);border-radius:9px;padding:6px 10px;font:inherit;font-size:13px;background:var(--panel);color:var(--ink);min-width:220px}
 .rd-chips{display:flex;gap:6px;flex-wrap:wrap} .rd-hint{font-size:12px;color:var(--faint)}
 .rd-chip{border:0;border-radius:999px;padding:4px 10px;font-size:12px;background:var(--accent);color:#fff;font-weight:600}
@@ -1005,7 +1009,7 @@ span.cell-sel{display:inline-block;cursor:default}
       <div class="rp-top">
         <div class="rp-tabs" id="rpTabs" role="tablist" aria-label="리포트 탭"><button type="button" data-rt="detail" class="on">매출 상세</button><button type="button" data-rt="ov">개요</button><button type="button" data-rt="vis">방문자 분석</button><button type="button" data-rt="ret">재방문·리텐션</button></div>
         <div class="rp-filt">
-          <select id="rp-per" aria-label="기간"><option value="week">이번 주</option><option value="pweek">지난주</option><option value="month">이번 달</option><option value="pmonth">지난달</option><option value="3m">최근 3개월</option><option value="year">올해</option><option value="pyear">작년</option><option value="all">전체 기간</option><option value="custom">직접 선택</option></select>
+          <select id="rp-per" aria-label="기간"><option value="week">이번 주</option><option value="pweek">지난주</option><option value="month">이번 달</option><option value="pmonth">지난달</option><option value="3m">최근 3개월</option><option value="year">올해</option><option value="pyear">작년</option><option value="all">전체 기간</option><option value="custom">직접 선택</option><option value="mon" hidden>월별</option></select>
           <span id="rpCustom" hidden style="display:inline-flex;gap:6px;align-items:center"><input type="date" id="rp-from" aria-label="시작일"><span>~</span><input type="date" id="rp-to" aria-label="종료일"></span>
           <select id="rp-br" aria-label="지점"><option value="">지점 전체</option><option value="강남점">강남</option><option value="홍대점">홍대</option></select>
           <select id="rp-ch" aria-label="채널"><option value="">채널 전체</option><option>프립</option><option>자사몰</option><option>문토</option><option value="기타">기타 (래피드·네이버·체험단)</option></select>
@@ -2700,7 +2704,7 @@ window.MannamCalendarMaker={refresh:()=>{renderStepper();fitPreviews();}};
   let homeT = null; const homeSoon = () => { clearTimeout(homeT); homeT = setTimeout(() => { if (!document.getElementById('view-home').hidden) renderHome(); }, 300); };                         // 백그라운드로 미리 열어 두어 자동 반영
   let rpT = null; const rpSoon = () => { clearTimeout(rpT); rpT = setTimeout(() => { if (!document.getElementById('view-report').hidden) renderReport(); }, 300); };
   /* ---------- 리포트: 진행일정(참가자) + 주문관리(매출) ---------- */
-  const RP = { tab:'detail', per:'year', br:'', ch:'', sx:'', sim:20, from:'', to:'' };
+  const RP = { tab:'detail', per:'year', br:'', ch:'', sx:'', sim:20, from:'', to:'', ym:'' };
   try { Object.assign(RP, JSON.parse(localStorage.getItem('mannam_report_ui') || '{}')); } catch(e){}
   if (!['detail', 'ov', 'vis', 'ret'].includes(RP.tab)) RP.tab = 'detail';   // 매출·채널 탭은 없앰
   const rpSave = () => { try { localStorage.setItem('mannam_report_ui', JSON.stringify(RP)); } catch(e){} };
@@ -2765,11 +2769,12 @@ window.MannamCalendarMaker={refresh:()=>{renderStepper();fitPreviews();}};
       case '3m': return [new Date(y, m - 2, 1), new Date(y, m + 1, 1), '최근 3개월'];
       case 'year': return [new Date(y, 0, 1), new Date(y + 1, 0, 1), `${y}년`];
       case 'pyear': return [new Date(y - 1, 0, 1), new Date(y, 0, 1), `${y - 1}년`];
+      case 'mon': { const [yy, mm] = String(RP.ym || '').split('-').map(Number); if (yy && mm) return [new Date(yy, mm - 1, 1), new Date(yy, mm, 1), `${yy}년 ${mm}월`]; return [new Date(y, m, 1), new Date(y, m + 1, 1), '이번 달']; }
       case 'custom': { const a = RP.from ? new Date(RP.from + 'T00:00') : new Date(2000, 0, 1), b = RP.to ? new Date(RP.to + 'T00:00') : new Date(2100, 0, 1); if (RP.to) b.setDate(b.getDate() + 1); return [a, b, '직접 선택']; }
       default: return [new Date(2000, 0, 1), new Date(2100, 0, 1), '전체 기간'];
     }
   }
-  const rpPrev = (a, b) => RP.per === 'all' ? null : RP.per === 'month' || RP.per === 'pmonth' || RP.per === '3m' ? [new Date(a.getFullYear(), a.getMonth() - (RP.per === '3m' ? 3 : 1), 1), a] : RP.per === 'year' || RP.per === 'pyear' ? [new Date(a.getFullYear() - 1, 0, 1), a] : [new Date(a - (b - a)), a];
+  const rpPrev = (a, b) => RP.per === 'all' ? null : RP.per === 'month' || RP.per === 'pmonth' || RP.per === 'mon' || RP.per === '3m' ? [new Date(a.getFullYear(), a.getMonth() - (RP.per === '3m' ? 3 : 1), 1), a] : RP.per === 'year' || RP.per === 'pyear' ? [new Date(a.getFullYear() - 1, 0, 1), a] : [new Date(a - (b - a)), a];
   const pOk = (p, a, b) => p.d >= a && p.d < b && (!RP.br || p.br === RP.br) && (!RP.ch || rpChGroup(p.ch) === RP.ch) && (!RP.sx || p.g === RP.sx);
   const oBr = (o) => { const t = String(o.event || '') + ' ' + String(o.product || ''); return /강남/.test(t) ? '강남점' : /홍대/.test(t) ? '홍대점' : ''; };
   const oOk = (o, a, b) => { const d = oDate(o); return !!d && d >= a && d < b && (!RP.br || oBr(o) === RP.br) && (!RP.ch || o.plat === RP.ch) && (!RP.sx || o.gender === (RP.sx === 'M' ? '남' : '여')); };
@@ -2797,6 +2802,7 @@ window.MannamCalendarMaker={refresh:()=>{renderStepper();fitPreviews();}};
     document.querySelectorAll('#rpTabs button').forEach(b => b.classList.toggle('on', b.dataset.rt === RP.tab));
     ['per', 'br', 'ch', 'sx'].forEach(k => { const el = document.getElementById('rp-' + k); if (el) el.value = RP[k]; });
     document.getElementById('rpCustom').hidden = RP.per !== 'custom';
+    { const om = document.querySelector('#rp-per option[value="mon"]'); const [yy, mm] = String(RP.ym || '').split('-').map(Number); if (om) om.textContent = yy && mm ? `${yy}년 ${mm}월` : '월별'; }
     document.getElementById('rp-from').value = RP.from; document.getElementById('rp-to').value = RP.to;
     const D = rpData();
     if (!D.P.length){ box.innerHTML = '<div class="card rp-card"><div class="rp-empty">진행일정 데이터가 아직 없어요. 진행일정 메뉴를 한 번 열어 주세요.</div></div>'; return; }
@@ -2849,6 +2855,16 @@ window.MannamCalendarMaker={refresh:()=>{renderStepper();fitPreviews();}};
       && (except === 'stat' || rdStatOk(o))
       && (!q || [o.nick, o.name, o.event, o.job].join(' ').toLowerCase().includes(q) || (qd.length >= 4 && String(o.phone || '').replace(/\D/g, '').includes(qd))));
   }
+  // 색인: 연도 ‹ › 와 1~12월 버튼 → 누르면 그 달 매출 (다시 누르면 올해 전체) · 연도를 누르면 그 해 전체
+  let rdMY = 0;
+  function rdMonths(){
+    const now = new Date(), cy = now.getFullYear();
+    const [sy, sm] = RP.per === 'mon' ? String(RP.ym || '').split('-').map(Number) : [0, 0];
+    if (!rdMY) rdMY = sy || (RP.per === 'pyear' ? cy - 1 : RP.per === 'custom' && /^\d{4}-01-01$/.test(RP.from) ? +RP.from.slice(0, 4) : cy);
+    const yAll = (RP.per === 'year' && rdMY === cy) || (RP.per === 'pyear' && rdMY === cy - 1) || (RP.per === 'custom' && RP.from === `${rdMY}-01-01` && RP.to === `${rdMY}-12-31`);
+    return `<div class="rd-months"><span class="rd-l">월별</span><button type="button" class="rd-yn" data-rdy="-1" title="이전 해">‹</button><button type="button" class="rd-yb${yAll ? ' on' : ''}" data-rdyall title="${rdMY}년 전체">${rdMY}년</button><button type="button" class="rd-yn" data-rdy="1" title="다음 해"${rdMY >= cy ? ' disabled' : ''}>›</button>
+      <div class="rd-seg">${Array.from({ length:12 }, (_, i) => { const fut = rdMY > cy || (rdMY === cy && i > now.getMonth()); return `<button type="button" data-rdm="${rdMY}-${pad2(i + 1)}" class="${sy === rdMY && sm === i + 1 ? 'on' : ''}${fut ? ' fut' : ''}"${fut ? ' disabled' : ''}>${i + 1}월</button>`; }).join('')}</div></div>`;
+  }
   function rpDetail(D, a, b, label){
     const base = rdBase(a, b);
     const all = rdFilter(base, 'stat'), ok = all.filter(x => x.o.stat === '확정'), cx = all.filter(x => x.o.stat === '취소');
@@ -2862,6 +2878,7 @@ window.MannamCalendarMaker={refresh:()=>{renderStepper();fitPreviews();}};
       <div class="rd-seg">${[['확정', '확정'], ['', '전체 상태'], ['취소', '취소'], ['대기중', '대기']].map(([v, t]) => `<button type="button" data-rdst="${v}" class="${RD.stat === v ? 'on' : ''}">${t}</button>`).join('')}</div>
       <input type="search" id="rdQ" placeholder="이름·닉네임·회차·연락처 검색" value="${esc(RD.q)}">
       <button type="button" class="rd-ana${RD.ana ? ' on' : ''}" data-rdana>📊 데이터분석</button>
+      ${rdMonths()}
       ${chips.length ? `<span class="rd-chips">${chips.join('')}<button type="button" class="rd-chip clr" data-rdx="all">모두 해제</button></span>` : '<span class="rd-hint">표의 날짜·시간대·요일을 누르면 그 조건으로 좁혀져요</span>'}</div>`;
     if (RD.ana){ const A = rdAnalysis(a, b, label); rdAnaText = A.text; html += `<div class="card rp-card rda"><div class="rp-h"><b>📊 데이터분석</b><span>지금 색인 기준 · 색인을 바꾸면 분석도 바로 바뀌어요</span><button type="button" class="rda-x" data-rdana title="닫기">✕</button></div>${A.html}</div>`; }
     html += `<div class="rp-kpis">
@@ -2991,13 +3008,16 @@ window.MannamCalendarMaker={refresh:()=>{renderStepper();fitPreviews();}};
     const re = () => { renderReport(); };
     body.addEventListener('click', e => {
       if (RP.tab !== 'detail') return;
-      const t = e.target.closest('[data-rdday],[data-rdhour],[data-rdwd],[data-rdp],[data-rds],[data-rdst],[data-rdx],[data-rdsort],[data-rdls],[data-rdmore],[data-rdcopy],[data-rdana],[data-rdacopy],[data-rdaclaude]'); if (!t) return;
+      const t = e.target.closest('[data-rdm],[data-rdy],[data-rdyall],[data-rdday],[data-rdhour],[data-rdwd],[data-rdp],[data-rds],[data-rdst],[data-rdx],[data-rdsort],[data-rdls],[data-rdmore],[data-rdcopy],[data-rdana],[data-rdacopy],[data-rdaclaude]'); if (!t) return;
       if (t.hasAttribute('data-rdana')){ RD.ana = !RD.ana; re(); return; }
       if (t.hasAttribute('data-rdacopy')){ (navigator.clipboard ? navigator.clipboard.writeText(rdAnaText) : Promise.reject()).then(() => { t.textContent = '복사했어요'; setTimeout(() => t.textContent = '분석 복사', 1500); }).catch(() => {}); return; }
       if (t.hasAttribute('data-rdaclaude')){ const prompt = '너는 로테이션 소개팅 서비스 "만남살롱"(홍대점·강남점, 판매채널 프립·자사몰·문토)의 마케팅·운영 전략 컨설턴트야. 아래는 어드민에서 뽑은 매출 데이터 요약과 자동 제안이야. 이 데이터를 해석하고, 다음 2~4주 동안 실행할 구체적인 전략(홍보 시간·채널, 가격·할인, 회차 편성, 성비 맞추기, 자사몰 전환)을 우선순위와 함께 제안해줘. 데이터로 확인이 필요한 부분은 무엇을 더 보면 되는지도 알려줘.\n\n' + rdAnaText;
         const go = () => { const u = 'https://claude.ai/new' + (encodeURIComponent(prompt).length < 6000 ? '?q=' + encodeURIComponent(prompt) : ''); window.open(u, 'mannam_claude'); t.textContent = '복사 완료 · claude.ai에서 Ctrl+V'; setTimeout(() => t.textContent = '✨ Claude에게 더 깊게 묻기', 2500); };
         (navigator.clipboard ? navigator.clipboard.writeText(prompt) : Promise.reject()).then(go, go); return; }
       const ds = t.dataset;
+      if (ds.rdm){ if (RP.per === 'mon' && RP.ym === ds.rdm){ RP.per = 'year'; RP.ym = ''; rdMY = new Date().getFullYear(); } else { RP.per = 'mon'; RP.ym = ds.rdm; } RD.day = ''; RD.lim = 200; rpSave(); re(); return; }
+      if (ds.rdy){ rdMY += +ds.rdy; re(); return; }
+      if (ds.rdyall != null){ const cy = new Date().getFullYear(); if (rdMY === cy) RP.per = 'year'; else if (rdMY === cy - 1) RP.per = 'pyear'; else { RP.per = 'custom'; RP.from = `${rdMY}-01-01`; RP.to = `${rdMY}-12-31`; } RP.ym = ''; RD.day = ''; RD.lim = 200; rpSave(); re(); return; }
       if (ds.rdday){ RD.day = RD.day === ds.rdday ? '' : ds.rdday; RD.lim = 200; re(); }
       else if (ds.rdhour != null){ RD.hour = RD.hour !== '' && +RD.hour === +ds.rdhour ? '' : ds.rdhour; RD.lim = 200; re(); }
       else if (ds.rdwd != null){ RD.wd = RD.wd !== '' && +RD.wd === +ds.rdwd ? '' : ds.rdwd; RD.lim = 200; re(); }
