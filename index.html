@@ -2210,12 +2210,15 @@ window.MannamCalendarMaker={refresh:()=>{renderStepper();fitPreviews();}};
   }
   async function autoLoad(){
     const sb = asb(); if (!sb) return;
-    const [a, b] = await Promise.all([sb.from('auto_settings').select('key,value'), sb.from('auto_log').select('*').gte('at', new Date(Date.now() - 30 * 864e5).toISOString()).order('at', { ascending:false }).limit(2000)]);
+    // 처음엔 30일치, 그다음부터는 마지막으로 받은 뒤 새로 생긴 기록만 (매분 2000줄씩 다시 받던 것 → 데이터 전송량 줄임)
+    const since = autoReady && autoLog.size ? [...autoLog.values()].reduce((m, l) => String(l.at) > m ? String(l.at) : m, '') : new Date(Date.now() - 30 * 864e5).toISOString();
+    const [a, b] = await Promise.all([sb.from('auto_settings').select('key,value'), sb.from('auto_log').select('*').gte('at', since).order('at', { ascending:false }).limit(2000)]);
     if (a.error){ aEl('aLog').innerHTML = '<i class="bad">서버에 auto_settings 표가 아직 없어요. Supabase SQL Editor에서 auto_jobs.sql을 실행해 주세요.</i>'; return; }
     const prevUnpaid = JSON.stringify((autoCfg.imweb_unpaid || {}).ids || []);
     autoCfg = {}; (a.data || []).forEach(r => { autoCfg[r.key] = r.value || {}; });
     if (JSON.stringify((autoCfg.imweb_unpaid || {}).ids || []) !== prevUnpaid){ try { pushOrders(); } catch(_){} }
-    autoLog = new Map((b.data || []).map(r => [r.id, r]));
+    if (!autoReady) autoLog = new Map(); (b.data || []).forEach(r => autoLog.set(r.id, r));
+    const old = new Date(Date.now() - 30 * 864e5).toISOString(); autoLog.forEach((l, k) => { if (String(l.at) < old) autoLog.delete(k); });
     if (!autoReady){ autoReady = true; autoFill(); autoListen(sb); }
     autoLogLine(); autoPush(); renderOrders();
   }
@@ -6322,7 +6325,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
           data.forEach(x => present.add(x.socialing_id + '-' + x.user_id)); if (data.length < 1000) break; } }
       const ongoingSet = new Set(ongoingIds.map(String));
       Object.keys(cache.mem).forEach(k => { const mm = cache.mem[k], s = sm.get(String(mm.socialing_id));
-        if (!s){ delete cache.mem[k]; return; }
+        if (!s) return;                                                   // 목록에 없는 소셜링 멤버도 기억에는 남김 (지우면 서버 멤버 수와 차이가 나서 매번 처음부터 전부 다시 받았음 → 데이터 전송량 폭증)
         if (!ongoingSet.has(String(mm.socialing_id))){ return; }
         if (present.has(k)){ if (mm._cx) delete mm._cx; }                 // 남아 있으면(다시 신청 포함) 참가
         else if (!mm._cx) mm._cx = new Date().toISOString(); });
@@ -6332,7 +6335,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
       let pend = null;
       try { const all = []; for (let f = 0; ; f += 1000){ const { data, error } = await sb.from('munto_pending').select('socialing_id,user_id,nickname,recruit_answer,gender,birth_year,applied_at,expires_at,status').range(f, f + 999); if (error) throw error; all.push(...data); if (data.length < 1000) break; }
         pend = all.filter(w => ongoingSet.has(String(w.socialing_id)) && !present.has(w.socialing_id + '-' + w.user_id)); } catch(e){ pend = null; }
-      socMap = sm; members = Object.values(cache.mem).filter(m => m.grade !== 'STAFF'); pending = pend; loadedOnce = true;
+      socMap = sm; members = Object.values(cache.mem).filter(m => m.grade !== 'STAFF' && sm.has(String(m.socialing_id))); pending = pend; loadedOnce = true;
       priceAll();
       await readNames();
       build(); sendToEvents(); sendPast(); return true;
