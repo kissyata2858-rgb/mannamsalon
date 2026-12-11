@@ -248,9 +248,9 @@ async function handle(b: any) {
     if (!path.startsWith(phone + '/') || path.includes('..')) throw new Fail('path', '파일 경로가 맞지 않아요');
     const dirty = m.status ? { dirty: true } : {};
     if (kind === 'photo') {
-      const photos = (m.photos || []).slice(); if (photos.length >= 3) throw new Fail('max', '사진은 3장까지예요');
+      const photos = (m.photos || []).slice(); if (photos.length >= 6) throw new Fail('max', '사진은 6장까지예요');
       photos.push({ path, at: Date.now() });
-      const patch: Record<string, unknown> = { photos, ...dirty }; if (m.photo_reason && photos.length >= 2) patch.photo_reason = null;
+      const patch: Record<string, unknown> = { photos, ...dirty }; if (m.photo_reason && photos.length >= 1) patch.photo_reason = null;
       return { ok: true, me: await view(await upd(phone, patch)) };
     }
     const key = String(b.key); const def = DOC_KEYS[key]; if (!def) throw new Fail('key', '서류 종류를 확인해 주세요');
@@ -279,7 +279,7 @@ async function handle(b: any) {
 
   if (a === 'submit' || a === 'resubmit') {
     editable(m);
-    if ((m.photos || []).length < 2) throw new Fail('photos', '사진을 2장 이상 올려 주세요');
+    if ((m.photos || []).length < 1) throw new Fail('photos', '정면 사진을 올려 주세요');
     const docs = { ...(m.docs || {}) };
     for (const [k, d] of Object.entries(DOC_KEYS)) if (d.req && !(docs[k] && (docs[k].files || []).length)) throw new Fail('docs', '필수 서류를 모두 올려 주세요');
     if ((m.answers || {}).marital === '재혼') throw new Fail('marital', '이번 행사는 초혼인 분만 참가할 수 있어요');

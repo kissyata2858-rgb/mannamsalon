@@ -77,6 +77,9 @@ textarea.input{height:auto;min-height:150px;padding:14px;line-height:1.6;resize:
 .num{width:32px;height:32px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;flex-shrink:0;background:#F3F2F7;color:var(--muted)}
 .num.done{background:var(--primary);color:#fff}.num.mid{background:var(--primary-soft);color:var(--primary-dark);border:2px solid var(--primary)}
 .photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.ph.big{grid-column:1/-1;aspect-ratio:4/5;height:min(300px,70vw);width:auto;justify-self:center}
+.ph.big label{font-size:15px;border-width:2px}
+.ph.big label small{font-weight:600;color:var(--muted);font-size:12px}
 .ph{position:relative;aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:#F8F7FF}
 .ph img{width:100%;height:100%;object-fit:cover;display:block}
 .ph .x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:14px;border:none;background:rgba(30,30,36,.7);color:#fff;font-size:16px;cursor:pointer;line-height:1}
@@ -146,6 +149,8 @@ function EV() {
   return { short: sesLabel(s) + ' 강남', date: e.when || (sesLabel(s) + ' 오후 3시'), place: e.place || '참가확정 뒤 알려 드려요' };
 }
 function docSummary(f) { f.name = f.files.length > 1 ? f.files[0].name + ' 외 ' + (f.files.length - 1) + '개' : f.files[0].name; return f; }
+const PH_MAX = 6, PH_MIN = 1;   // 사진: 정면(대표) 1장 필수 · 최대 6장
+const phLater = () => localStorage.getItem('marry_ph_later') === '1';   // 사진 '나중에 등록하기'를 누른 기기
 const DOCS = [
   { key: 'work', name: '재직 확인', req: true, doc: '건강보험 자격득실 확인서', accepts: '재직증명서도 받아요', link: 'https://digitaldocs.kakao.com/' },
   { key: 'marriage', name: '혼인관계', req: true, doc: '혼인관계증명서', accepts: '상세 증명서로 올려 주세요', link: 'https://digitaldocs.kakao.com/' },
@@ -303,7 +308,7 @@ function home() {
   if (u.status === 'submitted' || u.status === 'rejected') return 'mypage';
   if (!u.consent) return 'consent';
   if (!allPartsDone(u)) return 'survey';
-  if ((u.photos || []).length < 2) return 'photo';
+  if ((u.photos || []).length < PH_MIN && !phLater()) return 'photo';
   return 'docs';
 }
 function render() {
@@ -434,24 +439,35 @@ const SCREENS = {
       <div class="foot"><button class="btn" id="qNext" ${ok ? '' : 'disabled'} data-act="qNext">${btnText}</button>${q.optional && v === undefined ? '<button class="link" data-act="skip">건너뛰기</button>' : ''}</div></div>`;
   },
   photo() {
-    const u = me(); const ph = u.photos || []; const ok = ph.length >= 2; const ret = view.ret;
-    const slots = []; for (let i = 0; i < 3; i++) slots.push(i < ph.length
-      ? `<div class="ph"><img src="${esc(ph[i].url)}" alt="올린 사진 ${i + 1}">${i === 0 ? '<span class="main">대표</span>' : ''}<button class="x" aria-label="사진 ${i + 1} 삭제" data-act="delPhoto" data-i="${i}">×</button></div>`
-      : `<div class="ph"><label>${ICON.plus}${i === 0 ? '얼굴 사진' : '사진 추가'}<input type="file" accept="image/*" ${i === ph.length ? '' : 'multiple'} data-act="addPhoto" hidden></label></div>`);
+    const u = me(); const ph = u.photos || []; const ok = ph.length >= PH_MIN; const ret = view.ret;
+    // 첫 칸 = 정면 사진(필수 · 크게), 그 아래 '사진 추가' 칸 (처음 3칸, 채우면 늘어나 최대 6장)
+    const nSlots = Math.min(PH_MAX, Math.max(4, ph.length + 1));
+    const slots = []; for (let i = 0; i < nSlots; i++) { const big = i === 0 ? ' big' : '';
+      slots.push(i < ph.length
+      ? `<div class="ph${big}"><img src="${esc(ph[i].url)}" alt="올린 사진 ${i + 1}">${i === 0 ? '<span class="main">대표 · 정면</span>' : ''}<button class="x" aria-label="사진 ${i + 1} 삭제" data-act="delPhoto" data-i="${i}">×</button></div>`
+      : `<div class="ph${big}"><label>${ICON.plus}${i === 0 ? '정면 사진<small>필수 · 얼굴이 잘 보이게</small>' : '사진 추가'}<input type="file" accept="image/*" ${i === ph.length ? '' : 'multiple'} data-act="addPhoto" hidden></label></div>`); }
     const head = ret ? `<div class="top"><button class="icon-btn" aria-label="뒤로" data-go="${ret}">${ICON.back}</button><span class="step">사진 수정</span>${subBtn(u)}</div>` : topBar(4, 5, '사진', 'survey');
+    const later = !ret && !ok ? `<button class="link" data-act="phLater">나중에 등록하기</button>` : '';
     return `<div class="screen">${head}
       <div class="body">
-        <div style="display:flex;flex-direction:column;gap:8px"><h1 style="font-size:22px">사진을 올려 주세요</h1><p class="lead" style="font-size:13px">2~3장 · 첫 장은 얼굴이 잘 보이는 사진으로 해 주세요. 운영팀만 보고, 다른 참가자에게는 보이지 않아요.</p></div>
+        <div style="display:flex;flex-direction:column;gap:8px"><h1 style="font-size:22px">사진을 올려 주세요</h1><p class="lead" style="font-size:13px">정면 사진 1장은 필수, 최대 ${PH_MAX}장까지 올릴 수 있어요. 운영팀만 보고, 다른 참가자에게는 보이지 않아요.</p></div>
         <div class="photos">${slots.join('')}</div>
         <div class="note"><b>이런 사진은 다시 올려 달라고 할 수 있어요</b><br>· 선글라스 · 마스크로 얼굴이 가려진 사진<br>· 여러 명이 함께 나와 본인을 알기 어려운 사진<br>· 보정이 지나쳐 현장에서 알아보기 어려운 사진</div>
       </div>
-      <div class="foot"><span style="text-align:center;font-size:13px;font-weight:700;color:var(--primary-dark)">${ph.length} / 3장</span><button class="btn" ${ok ? '' : 'disabled'} data-go="${ret || 'docs'}">${!ok ? '사진을 ' + (2 - ph.length) + '장 더 올려 주세요' : ret ? '저장' : '다음 · 서류 올리기'}</button></div></div>`;
+      <div class="foot"><span style="text-align:center;font-size:13px;font-weight:700;color:var(--primary-dark)">${ph.length} / ${PH_MAX}장</span><button class="btn" ${ok ? '' : 'disabled'} data-go="${ret || 'docs'}">${!ok ? '정면 사진을 올려 주세요' : ret ? '저장' : '다음 · 서류 올리기'}</button>${later}</div></div>`;
   },
   docs() {
     const u = me(); const d = u.docs || {}; const done = DOCS.filter(x => x.req && d[x.key]).length; const need = DOCS.filter(x => x.req).length; const ok = done === need; const ret = view.ret; const lock = u.status === 'approved';
     const resubmit = u.status === 'rejected';
     const head = ret ? `<div class="top"><button class="icon-btn" aria-label="뒤로" data-go="${ret}">${ICON.back}</button><span class="step">서류 인증하기</span>${subBtn(u)}</div>` : topBar(5, 5, '서류', 'photo');
+    const ph = u.photos || []; const phOk = ph.length >= PH_MIN;
+    const phCard = `<div class="card" style="display:flex;flex-direction:column;gap:8px">
+          <div class="row" style="gap:8px"><b style="flex:1;font-size:16px">사진 <small style="font-size:12px;color:#8A1C1C">정면 1장 필수</small></b><span class="chip ${phOk ? 'p' : 'n'}">${phOk ? ph.length + ' / ' + PH_MAX + '장' : '미등록'}</span></div>
+          ${ph.length ? `<div class="row" style="gap:6px;overflow-x:auto">${ph.map((p, i) => `<div class="ph" style="width:56px;flex-shrink:0;border-radius:8px"><img src="${esc(p.url)}" alt="사진 ${i + 1}"></div>`).join('')}</div>` : '<div style="font-size:12px;color:var(--muted)">얼굴이 잘 보이는 정면 사진 1장은 꼭 필요해요. 최대 ' + PH_MAX + '장까지 올릴 수 있어요.</div>'}
+          ${lock ? '' : `<button class="btn small ghost" style="border:1.5px dashed var(--primary);background:var(--primary-tint);color:var(--primary-dark)" data-act="editPhoto">${ph.length ? '사진 추가 · 수정' : '+ 사진 등록하기'}</button>`}
+        </div>`;
     const cta = !ok ? '<button class="btn" disabled>필수 서류를 올려 주세요</button>'
+      : !phOk ? '<button class="btn" data-act="editPhoto">정면 사진을 올려 주세요</button>'
       : (!u.status || resubmit) ? `<button class="btn" data-act="submit">${resubmit ? '다시 제출하기' : '제출하고 진행 상태 보기'}</button>`
       : u.dirty ? `<button class="btn" data-act="resubmit">수정 제출</button>` : `<button class="btn" data-go="${ret || 'mypage'}">저장</button>`;
     return `<div class="screen bg-soft">${head}
@@ -459,6 +475,7 @@ const SCREENS = {
         <h1 style="font-size:22px">서류를 올려 주세요</h1>
         <p class="lead" style="font-size:13px">발급 90일 이내 PDF 원본이 가장 빨리 확인돼요. 주민번호 뒷자리는 가려도 괜찮아요.</p>
         <div class="row" style="gap:10px;margin-bottom:6px"><div style="flex:1;height:8px;border-radius:4px;background:#E4E2EC;overflow:hidden"><div style="height:8px;background:var(--primary);width:${done / need * 100}%"></div></div><span style="font-size:13px;font-weight:800;color:var(--primary-dark)">필수 ${done} / ${need}</span></div>
+        ${phCard}
         ${DOCS.map(x => { const f = d[x.key]; const st = f ? (f.state || 'up') : 'none'; const chip = { none: ['n', '미제출'], up: ['p', '올림'], ok: ['ok', '확인 완료'], rej: ['err', '반려'] }[st]; return `<div class="card" style="display:flex;flex-direction:column;gap:8px">
           <div class="row" style="gap:8px"><b style="flex:1;font-size:16px">${esc(x.name)} <small style="font-size:12px;color:${x.req ? '#8A1C1C' : 'var(--muted)'}">${x.req ? '필수' : '선택'}</small></b><span class="chip ${chip[0]}">${chip[1]}</span></div>
           <div class="row" style="gap:8px;align-items:center"><div style="flex:1;min-width:0;font-size:12px;line-height:1.5;color:var(--muted)"><b style="color:var(--ink);font-size:13px">${esc(x.doc)}</b><br>${esc(x.accepts)}</div>${x.link ? `<a class="vbtn" href="${x.link}" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;gap:4px;background:#1E8E3E;border-color:#1E8E3E;color:#fff;font-weight:800">발급받기 ↗</a>` : ''}</div>
@@ -478,7 +495,7 @@ const SCREENS = {
     const allQs = PARTS.flatMap(p => visibleQs(p, a).filter(q => !q.axis));
     const reqDocs = DOCS.filter(x => x.req);
     const total = isInfo ? allQs.length : 1 + reqDocs.length;
-    const done = isInfo ? allQs.filter(q => answered(q, a)).length : (ph.length >= 2 ? 1 : 0) + reqDocs.filter(x => d[x.key]).length;
+    const done = isInfo ? allQs.filter(q => answered(q, a)).length : (ph.length >= PH_MIN ? 1 : 0) + reqDocs.filter(x => d[x.key]).length;
     const pct = Math.round(done / total * 100);
     const val = q => {
       const v = a[q.id];
@@ -505,8 +522,8 @@ const SCREENS = {
       <div class="bar" style="margin:0"><i style="width:${pct}%;background:${pct === 100 ? 'var(--ok)' : 'var(--err)'}"></i></div>
       ${lock ? '<div class="note" style="margin:16px 20px 0">참가확정 뒤에는 수정할 수 없어요. 바꿀 내용이 있으면 카카오톡으로 운영팀에 문의해 주세요.</div>' : ''}
       <div style="padding:8px 20px 40px">
-        ${isInfo ? '' : `<div class="fgroup">사진 <small>${ph.length} / 3장</small></div>
-        <div class="row" style="gap:8px;padding:6px 0 14px">${[0, 1, 2].map(i => ph[i] ? `<div class="ph" style="width:76px;flex-shrink:0;border-radius:10px"><img src="${esc(ph[i].url)}" alt="사진 ${i + 1}">${i === 0 ? '<span class="main">대표</span>' : ''}</div>` : `<div class="ph" style="width:76px;flex-shrink:0;border-radius:10px;border:1.5px dashed #C9C6D6;background:#fff"></div>`).join('')}${lock ? '' : `<button class="vbtn" data-act="editPhoto" style="margin-left:auto;align-self:center">사진 수정</button>`}</div>
+        ${isInfo ? '' : `<div class="fgroup">사진 <small>${ph.length} / ${PH_MAX}장</small></div>
+        <div class="row" style="gap:8px;padding:6px 0 14px;overflow-x:auto">${[0, 1, 2, 3, 4, 5].map(i => ph[i] ? `<div class="ph" style="width:76px;flex-shrink:0;border-radius:10px"><img src="${esc(ph[i].url)}" alt="사진 ${i + 1}">${i === 0 ? '<span class="main">대표</span>' : ''}</div>` : `<div class="ph" style="width:76px;flex-shrink:0;border-radius:10px;border:1.5px dashed #C9C6D6;background:#fff"></div>`).join('')}${lock ? '' : `<button class="vbtn" data-act="editPhoto" style="margin-left:auto;align-self:center">사진 수정</button>`}</div>
         <div class="fgroup">서류 인증</div>
         ${DOCS.map(docRow).join('')}`}
         ${!isInfo ? '' : PARTS.map(p => `<div class="fgroup">${esc(p.name)}</div>${visibleQs(p, a).filter(q => !q.axis).map(q => qRow(p, q)).join('')}`).join('')}
@@ -537,7 +554,7 @@ const SCREENS = {
     let status = '';
     if (st === 'approved') status = `<button class="card row" data-go="approved" style="background:var(--yellow);border:none;text-align:left;cursor:pointer;width:100%;color:var(--ink)"><span style="flex:1;display:flex;flex-direction:column;gap:4px"><b style="font-size:22px">참가확정</b><small style="font-size:13px;color:#5A4500">${esc(E.short)} · 현장에서 이 화면을 보여 주세요</small></span>${ICON.chev}</button>`;
     else {
-      const steps = [['가입 (결제 명단 확인)', true], ['설문 (5파트)', allPartsDone(u)], ['사진 ' + (u.photos || []).length + '장', (u.photos || []).length >= 2], ['서류 제출', !!st]];
+      const steps = [['가입 (결제 명단 확인)', true], ['설문 (5파트)', allPartsDone(u)], ['사진 ' + (u.photos || []).length + '장', (u.photos || []).length >= PH_MIN], ['서류 제출', !!st]];
       const rej = st === 'rejected';
       status = `<div style="display:flex;flex-direction:column;gap:8px;padding:4px 4px 0">
           <span class="chip ${rej ? 'err' : st ? 'warn' : 'n'}" style="align-self:flex-start">${rej ? '다시 올려 주세요' : st ? '운영팀 확인 중' : '작성 중'}</span>
@@ -664,7 +681,7 @@ document.addEventListener('change', async e => {
   const t = e.target; const act = t.dataset.act; const u = me();
   if (act === 'sido') { const part = PARTS.find(p => p.id === view.part); const q = visibleQs(part, u.answers)[view.qi]; const r = Object.assign({}, u.answers[q.id] || {}); r.sido = t.value; setAnswer(q.id, r); document.getElementById('qNext').disabled = !answered(q, u.answers); }
   if (act === 'addPhoto') {
-    const files = Array.from(t.files || []).slice(0, 3 - (u.photos || []).length);
+    const files = Array.from(t.files || []).slice(0, PH_MAX - (u.photos || []).length);
     for (const f of files) {
       if (!/^image\//.test(f.type) && !/\.(heic|heif)$/i.test(f.name)) { toast('사진 파일만 올릴 수 있어요'); continue; }
       if (f.size > 20 * 1024 * 1024) { toast('사진 한 장은 20MB까지 올릴 수 있어요'); continue; }
@@ -751,7 +768,8 @@ document.addEventListener('click', async e => {
       const part = PARTS.find(p => p.id === el.dataset.part); const qs = visibleQs(part, u.answers || {});
       go('question', { part: part.id, qi: Math.max(0, qs.findIndex(q => q.id === el.dataset.q)), ret: view.name === 'profile' ? 'profile' : 'info', single: true }); break;
     }
-    case 'editPhoto': go('photo', { ret: view.name === 'profile' ? 'profile' : 'mypage' }); break;
+    case 'editPhoto': go('photo', { ret: view.name === 'profile' ? 'profile' : view.name === 'docs' ? 'docs' : 'mypage' }); break;
+    case 'phLater': localStorage.setItem('marry_ph_later', '1'); toast('사진은 서류 화면에서도 올릴 수 있어요'); go('docs'); break;
     case 'editDocs': go('docs', { ret: view.name === 'profile' ? 'profile' : 'mypage' }); break;
     case 'pick': {
       const part = PARTS.find(p => p.id === view.part); const q = visibleQs(part, u.answers)[view.qi];
@@ -791,7 +809,7 @@ document.addEventListener('click', async e => {
     }
     case 'submit': case 'resubmit': {
       if (!allPartsDone(u)) { toast('설문을 먼저 마쳐 주세요'); go('survey'); break; }
-      if ((u.photos || []).length < 2) { toast('사진을 2장 이상 올려 주세요'); go('photo', act === 'resubmit' ? { ret: 'mypage' } : {}); break; }
+      if ((u.photos || []).length < PH_MIN) { toast('정면 사진을 올려 주세요'); go('photo', { ret: act === 'resubmit' ? 'mypage' : 'docs' }); break; }
       if (!DOCS.filter(x => x.req).every(x => u.docs[x.key])) { toast('필수 서류를 모두 올려 주세요'); go('docs', act === 'resubmit' ? { ret: 'mypage' } : {}); break; }
       if (!(await flush())) break;
       el.disabled = true; const r = await api(act); el.disabled = false;
