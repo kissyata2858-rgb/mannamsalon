@@ -5737,7 +5737,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   'use strict';
   const CFG_KEY = 'mannam_cloud_cfg_v1', ST_KEY = 'mannam_cloud_state_v1', SKIP_KEY = 'mannam_cloud_skip';
   // 앱 버전: 서버 최소 버전(blk_kv app_min_v)보다 낮으면 저장이 막히고 새로고침함
-  const APP_V = '2026121202';
+  const APP_V = '2026121301';
   const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js';
   // 기기마다 다른 값(화면·테마·최근검색 등)과 동기화 자체 정보는 올리지 않음
   const BLOCK = new Set(['mannam_rotation_v1','mannam_rotation_order_v1','mannam_rotation_info_v1','mannam_rotation_dup_v1','mannam_admin_view','mannam_admin_theme','mannam_search_recent_v1','mannam_wk_fold','mannam_tk_gzoom','mannam_report_ui','mannam_rv_lowsync','mannam_sched_autosync','mannam_poster_tab','ilsong_note_v1','ilsong_note_v1_view','ilsong_note_v1_theme']);
@@ -5848,6 +5848,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
     try {
       status('동기화 중…', 'busy');
       await verCheck(); if (reloading) return;
+      try { await blkDropLocal(); } catch(e){ console.warn('[blk] 되돌리기 실패', e); }
       const got = await pullDelta(false, first);
       try { await blkInit(); } catch(e){ console.warn('[blk] 기준본 만들기 실패', e); throw e; }
       if (first){ st.firstDone = Date.now(); saveSt(); }
@@ -5883,7 +5884,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   const isOld = (e) => /old_version|예전 버전/.test(String(e && (e.message || e)));
   function wakeUp(why){
     signalReady(false, why);
-    const again = () => verCheck().then(() => pullDelta(false)).then(() => { if (!reloading) signalReady(true); }).catch(() => setTimeout(again, 10000)); again();
+    const again = () => verCheck().then(() => blkLocked(() => blkDropLocal())).then(() => pullDelta(false)).then(() => { if (!reloading) signalReady(true); }).catch(() => setTimeout(again, 10000)); again();
   }
 
   /* ---------- 받기 ---------- */
@@ -6040,6 +6041,22 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   }
 
   // 처음 한 번(또는 기준본이 없을 때): 서버 전체를 받아 이 기기 데이터를 서버 최신본으로 맞춤
+  // 다시 접속하거나 오래 쉬었다 돌아오면: 이 기기에만 남은(서버에 못 올린) 진행일정 변경은 버리고 마지막으로 서버와 맞춘 상태로 되돌린 뒤 받기
+  //  → 예전 데이터를 들고 있던 기기가 접속하면서 서버를 예전 내용으로 덮어쓰는 일을 막음 (서버가 기준)
+  async function blkDropLocal(){
+    await loadBB(); if (bb.v !== 1) return false;
+    let db = await kvGet('db'); if (!db || !Array.isArray(db.events)) db = { events:[] };
+    const map = new Map(), out = [], ex = db.events.filter(e => e && e.example);
+    Object.keys(bb.ev).forEach(id => { const b = bb.ev[id]; if (!b || !b.d) return; const ev = Object.assign({}, clone(b.d), { id, rows:[], excl:[], updatedAt:bb.u[id] || Date.now() }); map.set(id, ev); out.push(ev); });
+    Object.keys(bb.row).map(id => [id, bb.row[id]]).filter(([, r]) => r && r.d && map.has(r.ev)).sort((a, b) => a[1].pos - b[1].pos)
+      .forEach(([, r]) => map.get(r.ev)[r.sec === 'excl' ? 'excl' : 'rows'].push(clone(r.d)));
+    out.forEach(ev => { bb.u[ev.id] = ev.updatedAt; });
+    if (bb.meta && bb.meta.d) Object.keys(bb.meta.d).forEach(k => { if (k !== 'events') db[k] = clone(bb.meta.d[k]); });
+    db.events = ex.concat(out); db.savedBy = 'cloud'; db.savedAt = Date.now(); dirtyEv = false;
+    await kvPut('db', db); saveBB();
+    try { bc && bc.postMessage({ type:'saved', by:'cloud', at:db.savedAt }); } catch(e){}
+    return true;
+  }
   async function blkInit(force){
     await loadBB(); if (bb.v === 1 && !force) return false;
     status('최신 데이터 맞추는 중… (블록)', 'busy');
