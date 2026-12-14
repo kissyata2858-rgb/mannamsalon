@@ -81,6 +81,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .view.tool iframe{width:100%;height:100%;border:0;display:block;background:var(--bg)}
 .mc-badge{position:absolute;right:10px;top:50%;transform:translateY(-50%);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#EF4444;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
 #frame-consult[hidden]{display:none}
+#view-consult{position:relative}
 #view-consult .mc-setup{max-width:460px;margin:12vh auto;background:var(--card,#fff);border:1px solid var(--line,#E5E7EB);border-radius:14px;padding:24px}
 #view-consult .mc-setup input{width:100%;height:40px;margin:10px 0;padding:0 12px;border:1px solid var(--line,#E5E7EB);border-radius:8px}
 
@@ -1026,7 +1027,7 @@ span.cell-sel{display:inline-block;cursor:default}
     </section>
 
     <!-- EVENTS: 일정노트 통합 -->
-    <section class="view tool" id="view-consult" hidden><div class="mc-setup" id="mcSetup" hidden><b>통합상담채널 연결</b><p style="color:#6B7280;font-size:13px;margin:6px 0 0">상담창 주소(비밀 경로 포함)를 한 번만 넣어 주세요. 이 브라우저에만 저장돼요.</p><input id="mcUrl" placeholder="https://mannam-console.nana59688.workers.dev/..."><button class="btn primary" id="mcSave">연결</button> <span id="mcErr" style="color:#DC2626;font-size:12px"></span></div><iframe id="frame-consult" title="통합상담채널" hidden></iframe></section>
+    <section class="view tool" id="view-consult" hidden><div class="mc-setup" id="mcSetup" hidden><b>통합상담채널 연결</b><p style="color:#6B7280;font-size:13px;margin:6px 0 0">상담창 주소(비밀 경로 포함)를 한 번만 넣어 주세요. 이 브라우저에만 저장돼요.</p><input id="mcUrl" placeholder="https://mannam-console.nana59688.workers.dev/..."><button class="btn primary" id="mcSave">연결</button> <span id="mcErr" style="color:#DC2626;font-size:12px"></span></div><iframe id="frame-consult" title="통합상담채널" hidden></iframe><button id="mcReset" type="button" style="position:absolute;right:12px;bottom:10px;border:0;background:none;color:#9CA3AF;font-size:11px;text-decoration:underline;cursor:pointer">주소 바꾸기</button></section>
     <section class="view tool" id="view-events" hidden><iframe id="frame-events" title="진행일정"></iframe></section>
 
     <!-- TOOLS (original tools embedded as-is) -->
@@ -5745,7 +5746,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   'use strict';
   const CFG_KEY = 'mannam_cloud_cfg_v1', ST_KEY = 'mannam_cloud_state_v1', SKIP_KEY = 'mannam_cloud_skip';
   // 앱 버전: 서버 최소 버전(blk_kv app_min_v)보다 낮으면 저장이 막히고 새로고침함
-  const APP_V = '2026121501';
+  const APP_V = '2026121502';
   const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js';
   // 기기마다 다른 값(화면·테마·최근검색 등)과 동기화 자체 정보는 올리지 않음
   const BLOCK = new Set(['mannam_rotation_v1','mannam_rotation_order_v1','mannam_rotation_info_v1','mannam_rotation_dup_v1','mannam_admin_view','mannam_admin_theme','mannam_search_recent_v1','mannam_wk_fold','mannam_tk_gzoom','mannam_report_ui','mannam_rv_lowsync','mannam_sched_autosync','mannam_poster_tab','ilsong_note_v1','ilsong_note_v1_view','ilsong_note_v1_theme']);
@@ -7745,7 +7746,10 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
   window.addEventListener('message', e => { if (e.origin !== ORIGIN || !e.data || e.data.type !== 'mc-unread') return;
     const n = Math.max(0, Number(e.data.n) || 0), b = $('mcBadge'); if (!b) return; b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); });
   // 다른 메뉴를 보고 있어도 배지가 갱신되도록 상담창을 미리 숨겨 둔 채 불러 둠
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();
+  const boot = () => { load(); if (document.body.dataset.view === 'consult') window.__mcShow(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+  // 주소를 잘못 넣었을 때: 상단 '주소 바꾸기'로 다시 입력
+  document.addEventListener('click', e => { if (e.target && e.target.id === 'mcReset'){ $('mcUrl').value = getUrl(); $('mcSetup').hidden = false; $('frame-consult').hidden = true; } });
 })();
 </script>
 </body>
