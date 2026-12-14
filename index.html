@@ -790,7 +790,7 @@ span.cell-sel{display:inline-block;cursor:default}
     <button class="nav" data-view="tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17"/></svg>업무관리<span class="tk-badge" id="navTaskBadge" hidden></span></button>
     <button class="nav" data-view="marketing"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10v4a1 1 0 0 0 1 1h3l6 4.5V4.5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>마케팅</button>
 
-    <div class="sec">MARRIAGE</div>
+    <div class="sec">MARRY</div>
     <button class="nav" data-view="customers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v11H8l-4 4V5z"/><path d="M8 9.5h8M8 12.5h5"/></svg>고객관리</button>
     <button class="nav" data-view="rotation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg>메리지로테이션</button>
 
@@ -5737,7 +5737,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   'use strict';
   const CFG_KEY = 'mannam_cloud_cfg_v1', ST_KEY = 'mannam_cloud_state_v1', SKIP_KEY = 'mannam_cloud_skip';
   // 앱 버전: 서버 최소 버전(blk_kv app_min_v)보다 낮으면 저장이 막히고 새로고침함
-  const APP_V = '2026121301';
+  const APP_V = '2026121401';
   const SDK = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.js';
   // 기기마다 다른 값(화면·테마·최근검색 등)과 동기화 자체 정보는 올리지 않음
   const BLOCK = new Set(['mannam_rotation_v1','mannam_rotation_order_v1','mannam_rotation_info_v1','mannam_rotation_dup_v1','mannam_admin_view','mannam_admin_theme','mannam_search_recent_v1','mannam_wk_fold','mannam_tk_gzoom','mannam_report_ui','mannam_rv_lowsync','mannam_sched_autosync','mannam_poster_tab','ilsong_note_v1','ilsong_note_v1_view','ilsong_note_v1_theme']);
@@ -5849,6 +5849,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
       status('동기화 중…', 'busy');
       await verCheck(); if (reloading) return;
       try { await blkDropLocal(); } catch(e){ console.warn('[blk] 되돌리기 실패', e); }
+      try { await blkLocked(() => blkVerify()); } catch(e){ console.warn('[blk] 줄 점검 실패', e); }
       const got = await pullDelta(false, first);
       try { await blkInit(); } catch(e){ console.warn('[blk] 기준본 만들기 실패', e); throw e; }
       if (first){ st.firstDone = Date.now(); saveSt(); }
@@ -5884,7 +5885,7 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
   const isOld = (e) => /old_version|예전 버전/.test(String(e && (e.message || e)));
   function wakeUp(why){
     signalReady(false, why);
-    const again = () => verCheck().then(() => blkLocked(() => blkDropLocal())).then(() => pullDelta(false)).then(() => { if (!reloading) signalReady(true); }).catch(() => setTimeout(again, 10000)); again();
+    const again = () => verCheck().then(() => blkLocked(() => blkDropLocal())).then(() => pullDelta(false)).then(() => blkLocked(() => blkVerify())).then(() => { if (!reloading) signalReady(true); }).catch(() => setTimeout(again, 10000)); again();
   }
 
   /* ---------- 받기 ---------- */
@@ -6056,6 +6057,27 @@ const xn=camps.filter(c=>c.rows===null).length;S('완료 · 체험단 '+camps.le
     await kvPut('db', db); saveBB();
     try { bc && bc.postMessage({ type:'saved', by:'cloud', at:db.savedAt }); } catch(e){}
     return true;
+  }
+  // 빠진 줄 점검: 아직 끝나지 않은 회차(어제 이후)의 서버 줄 목록(번호·수정시각만)과 이 기기 기준본을 비교해서
+  //  서버에 있는데 이 기기에 없거나 다른 줄은 받아 넣고, 서버에서 지워진 줄은 이 기기에서도 지움
+  //  → 받기를 한 번 놓친 기기가 '없는 사람'으로 보고 자동 인원체크로 같은 사람을 또 넣는 일을 막음
+  async function blkVerify(){
+    await loadBB(); if (bb.v !== 1) return 0;
+    const since = Date.now() - 864e5;
+    const ids = Object.keys(bb.ev).filter(id => { const d = new Date(((bb.ev[id].d || {}).props || {}).date); return !isNaN(d) && +d >= since; });
+    if (!ids.length) return 0;
+    const srv = [];
+    for (let i = 0; i < ids.length; i += 40){
+      let from = 0; for (;;){ const { data, error } = await sb.from('blk_rows').select('id,modified,deleted').in('event_id', ids.slice(i, i + 40)).order('id').range(from, from + 999);
+        if (error) throw error; srv.push(...data); if (data.length < 1000) break; from += 1000; } }
+    const sMap = new Map(srv.map(r => [r.id, r])), idSet = new Set(ids), need = [], gone = [];
+    srv.forEach(r => { const b = bb.row[r.id]; if (r.deleted ? !!b : (!b || mK(b.m) !== mK(r.modified))) need.push(r.id); });
+    Object.keys(bb.row).forEach(id => { const b = bb.row[id]; if (b && idSet.has(b.ev) && !sMap.has(id)) gone.push({ id, event_id:b.ev, deleted:true, modified:'gone', pos:b.pos, sec:b.sec }); });
+    if (!need.length && !gone.length) return 0;
+    const full = [];
+    for (let i = 0; i < need.length; i += 200){ const { data, error } = await sb.from('blk_rows').select('*').in('id', need.slice(i, i + 200)); if (error) throw error; full.push(...data); }
+    console.info('[blk] 빠진 줄 맞춤', full.length, gone.length);
+    return blkApply([], full.concat(gone), null);
   }
   async function blkInit(force){
     await loadBB(); if (bb.v === 1 && !force) return false;
@@ -7156,8 +7178,8 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
   function all(){
     WEB = read(WEB_KEY) || { users: {}, session: null };
     const list = [];
-    Object.entries(WEB_PAY).forEach(([ph, p]) => { const u = WEB.users[ph]; list.push({ id: ph, src: 'web', u: u || { signed: false, answers: {} }, pay: p, session: WEB_SESSION, orderedAt: (u && u.createdAt) || 0 }); });
-    Object.entries(DEMO.users).forEach(([ph, u]) => list.push({ id: ph, src: 'demo', u, pay: { name: u.payName, gender: u.gender }, session: u.session, orderedAt: u.orderedAt }));
+    // 서버 가입자(mr_members)만 보여 줌 · 시험용 결제 명단·예시 고객은 뺌
+    MR_SRV.forEach(m => list.push({ id: m.phone, src: 'srv', u: srvU(m), pay: { name: m.name || '', gender: m.gender || '', birth: '' }, session: m.session || '', orderedAt: Date.parse(m.created_at) || 0, test: m.src === 'test' }));
     list.forEach(c => { c.a = c.u.answers || {}; c.stage = stage(c.u); c.name = (c.a.name && c.a.name.trim()) || c.pay.name; c.gender = c.pay.gender;
       c.age = c.a.birthYear ? thisYear - c.a.birthYear : (c.pay.birth ? thisYear - Number(c.pay.birth.slice(0, 4)) : null);
       c.idx = [c.name, c.pay.name, c.id.slice(-4), c.a.company, c.a.job, c.a.jobType, c.a.school && c.a.school.univ, c.a.region && c.a.region.sido, c.a.region && c.a.region.gu, c.a.mbti].filter(Boolean).join(' ').toLowerCase(); });
@@ -7169,7 +7191,26 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
     if (u.status === 'submitted' || u.status === 'rejected'){ const ds = Object.values(u.docs || {}); return (u.status === 'rejected' || u.photoReason || ds.some(f => f.state === 'ok' || f.state === 'rej')) ? 'review' : 'sent'; }
     return 'order';
   }
-  function saveC(c){ if (c.src === 'web'){ WEB.users[c.id] = c.u; write(WEB_KEY, WEB); } else { DEMO.users[c.id] = c.u; write(DEMO_KEY, DEMO); } }
+  /* ----- 서버 가입자 (매리살롱 웹앱 → Supabase mr_members) ----- */
+  let MR_SRV = [], mrSrvAt = 0, mrSrvBusy = null;
+  const tms = v => v ? Date.parse(v) || 0 : 0, iso = v => v ? new Date(v).toISOString() : null;
+  const srvU = m => ({ signed: !!m.signed_at, createdAt: tms(m.signed_at || m.created_at), answers: m.answers || {}, photos: m.photos || [], docs: m.docs || {}, status: m.status || '',
+    submittedAt: tms(m.submitted_at), resubmittedAt: tms(m.resubmitted_at), rejectedAt: tms(m.rejected_at), approvedAt: tms(m.approved_at), photoState: m.photo_state || undefined, photoReason: m.photo_reason || undefined,
+    msgs: m.msgs || undefined, withdrawnAt: tms(m.withdrawn_at), consent: m.consent, event: m.event });
+  function loadSrv(force){
+    if (mrSrvBusy) return mrSrvBusy; if (!force && Date.now() - mrSrvAt < 30000) return Promise.resolve(false);
+    const sb = cloud(); if (!sb) return Promise.resolve(false);
+    mrSrvBusy = (async () => { const out = []; for (let f = 0; ; f += 1000){ const { data, error } = await sb.from('mr_members').select('*').order('created_at').range(f, f + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; }
+      MR_SRV = out; mrSrvAt = Date.now(); return true; })().catch(e => { console.warn('[매리살롱] 가입자 불러오기 실패', e); return false; }).finally(() => { mrSrvBusy = null; });
+    return mrSrvBusy;
+  }
+  function saveSrv(c){
+    const sb = cloud(); if (!sb) return; const u = c.u;
+    const patch = { status: u.status || null, docs: u.docs || {}, photos: u.photos || [], answers: u.answers || {}, photo_state: u.photoState || null, photo_reason: u.photoReason || null, msgs: u.msgs || null,
+      submitted_at: iso(u.submittedAt), resubmitted_at: iso(u.resubmittedAt), rejected_at: iso(u.rejectedAt), approved_at: iso(u.approvedAt), withdrawn_at: iso(u.withdrawnAt), updated_at: new Date().toISOString() };
+    sb.from('mr_members').update(patch).eq('phone', c.id).then(({ error }) => { if (error) console.warn('[매리살롱] 저장 실패', error); else { const m = MR_SRV.find(x => x.phone === c.id); if (m) Object.assign(m, patch); } });
+  }
+  function saveC(c){ if (c.src === 'srv') return saveSrv(c); if (c.src === 'web'){ WEB.users[c.id] = c.u; write(WEB_KEY, WEB); } else { DEMO.users[c.id] = c.u; write(DEMO_KEY, DEMO); } }
   const mask = ph => ph.slice(0, 3) + '-****-' + ph.slice(-4);
   const mbti = a => a.mbti && a.mbti !== 'TEST' ? a.mbti : (a.mbti === 'TEST' ? '간이 테스트' : '');
   const regionT = a => a.region ? [a.region.sido, a.region.gu].filter(Boolean).join(' ') : '';
@@ -7206,6 +7247,7 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
     return base;
   }
   function renderRotation(){
+    loadSrv().then(ch => { if (ch) renderRotation(); });
     const list = all(); const v = $('view-rotation'); const sy = v.scrollTop;
     const mk = RS.y + '-' + pad(RS.m + 1); const evOf = s => MR_EVS.find(x => x.ses === s);
     const sess = [...new Set([...sessionsOf(RS.y, RS.m), ...MR_EVS.filter(x => x.ses.slice(0, 7) === mk).map(x => x.ses)])].sort(); const today = ymd(new Date());
@@ -7496,6 +7538,7 @@ body.mr-dragging,body.mr-dragging *{cursor:grabbing!important;user-select:none}
     }).sort((a, b) => CF.sort === 'age' ? (byOf(b) || 0) - (byOf(a) || 0) : CF.sort === 'height' ? (b.a.height || 0) - (a.a.height || 0) : CF.sort === 'session' ? a.session.localeCompare(b.session) : (b.orderedAt || 0) - (a.orderedAt || 0));
   }
   function renderCustomers(){
+    loadSrv().then(ch => { if (ch) renderCustomers(); });
     const list = all(); const v = $('view-customers'); const sy = v.scrollTop;
     const cntTab = k => { const save = CF.tab; CF.tab = k; const n = filtered(list).length; CF.tab = save; return n; };
     const chips = (k, label, opts, show) => `<div class="mr-cg"><span>${label}${CF[k].length ? ` <em style="font-style:normal;color:var(--accent)">${CF[k].length}</em>` : ''}</span><div>${opts.map(o => `<button class="mr-chip ${CF[k].includes(o) ? 'on' : ''}" data-cf-chip="${k}" data-v="${esc(o)}">${esc(show ? show(o) : o)}</button>`).join('')}</div></div>`;
